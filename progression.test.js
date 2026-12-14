@@ -148,12 +148,12 @@ assert.equal(P.balance(shopper), 100);
 assert.equal(P.buy(shopper, "witchcore", day1), false, "needs level 5");
 assert.equal(P.buy(shopper, "supreme-court", day1), false, "needs Subject Champion");
 assert.equal(P.buy(shopper, "robot", day1), true);
-assert.equal(P.buy(shopper, "observatory", day1), false, "not enough credits");
-assert.deepEqual(P.design(shopper), { look: "hacker", variant: "f", pet: "robot", room: "study-nook" });
+assert.equal(P.buy(shopper, "room-witchcore", day1), false, "not enough credits");
+assert.deepEqual(P.design(shopper), { look: "hacker", variant: "f", pet: "robot", room: "room-cottagecore" });
 assert.equal(P.setVariant(shopper, "nb"), true);
 assert.equal(P.setVariant(shopper, "x"), false);
 assert.equal(P.buy(shopper, "skater", day1), true);
-assert.deepEqual(P.design(shopper), { look: "skater", variant: "nb", pet: "robot", room: "study-nook" }, "presentation carries across looks");
+assert.deepEqual(P.design(shopper), { look: "skater", variant: "nb", pet: "robot", room: "room-cottagecore" }, "presentation carries across looks");
 assert.equal(P.buy(shopper, "hacker", day1), true);
 for (const look of P.cosmetics.filter(item => item.slot === "look")) for (const v of Object.keys(P.variants)) {
   assert(fs.existsSync(`art/looks/${look.id}-${v}.png`), `missing art for ${look.id}-${v}`);
@@ -163,11 +163,43 @@ assert.equal(P.buy(shopper, "witchcore", day1), true);
 
 // Furniture belongs to the equipped room.
 shopper.ledger.topup = { delta: 100, xp: 0, date: day1 };
-assert(P.furnish(shopper, "study-nook", "lamp", day1));
-assert(!P.furnish(shopper, "study-nook", "lamp", day1));
-assert(!P.furnish(shopper, "library", "planter", day1));
-assert.deepEqual(P.roomFurniture(shopper, "study-nook").map(([id]) => id), ["lamp"]);
-assert.equal(P.roomFurniture(shopper, "library").length, 0);
+assert(P.furnish(shopper, "room-cottagecore", "lamp", day1));
+assert(!P.furnish(shopper, "room-cottagecore", "lamp", day1));
+assert(!P.furnish(shopper, "room-light-academia", "planter", day1));
+assert.deepEqual(P.roomFurniture(shopper, "room-cottagecore").map(([id]) => id), ["lamp"]);
+assert.equal(P.roomFurniture(shopper, "room-light-academia").length, 0);
+
+// Room upgrades: tier 2 needs level 3 and 60 credits, tier 3 needs level 7 and 120 credits.
+const builder = P.fresh();
+builder.ledger.seed = { delta: 500, xp: 0, date: day1 };
+assert.equal(P.roomTier(builder, "room-cottagecore"), 1);
+assert.equal(P.upgradeRoom(builder, "room-cottagecore", day1), false, "level 1 cannot upgrade");
+builder.ledger.xp = { delta: 0, xp: P.levelStart(3), date: day1 };
+assert.equal(P.upgradeRoom(builder, "room-gamer", day1), false, "must own the room");
+assert.equal(P.upgradeRoom(builder, "room-cottagecore", day1), true);
+assert.equal(P.roomTier(builder, "room-cottagecore"), 2);
+assert.equal(P.balance(builder), 440);
+assert.equal(P.upgradeRoom(builder, "room-cottagecore", day1), false, "tier 3 needs level 7");
+builder.ledger.xp.xp = P.levelStart(7);
+assert.equal(P.upgradeRoom(builder, "room-cottagecore", day1), true);
+assert.equal(P.roomTier(builder, "room-cottagecore"), 3);
+assert.equal(P.upgradeRoom(builder, "room-cottagecore", day1), false, "tier 3 is the top");
+assert.equal(P.balance(builder), 320);
+for (const room of P.cosmetics.filter(item => item.slot === "room" && item.theme)) for (let tier = 1; tier <= 3; tier++) {
+  assert(fs.existsSync(`art/rooms/${room.theme}-${tier}.png`), `missing art for ${room.id} tier ${tier}`);
+}
+
+// Version 2 profiles keep their rooms and furniture under the new room IDs.
+const v2 = { version: 2, modules: {}, badges: {}, equipped: "hacker", owned: ["light-academia", "no-pet", "study-nook", "hacker", "library"],
+  design: { look: "hacker", variant: "m", pet: "no-pet", room: "library" },
+  ledger: { seed: { delta: 300, xp: 0, date: day1 }, "item/hacker": { delta: -100, xp: 0, date: day1 }, "item/library": { delta: -50, xp: 0, date: day1 },
+    "furniture/library/lamp": { delta: -25, xp: 0, date: day1 } } };
+const moved = P.validateBackup(JSON.parse(JSON.stringify(v2)));
+assert.equal(moved.version, 3);
+assert.deepEqual(P.design(moved), { look: "hacker", variant: "m", pet: "no-pet", room: "room-light-academia" });
+assert(moved.owned.includes("room-cottagecore") && moved.owned.includes("room-light-academia"));
+assert.deepEqual(P.roomFurniture(moved, "room-light-academia").map(([id]) => id), ["lamp"]);
+assert.equal(P.balance(moved), 125);
 
 // Power-ups.
 assert.equal(P.purchasePower(shopper, "book", day1), true);
@@ -183,9 +215,9 @@ const v1 = { version: 1, modules: {}, badges: {}, equipped: "owl",
   ledger: { earned: { delta: 100, date: day1 }, "cosmetic/owl": { delta: -30, date: day1 },
     "cosmetic/cap": { delta: -20, date: day1 }, "cosmetic/library": { delta: -40, date: day1 } } };
 const restored = P.validateBackup(JSON.parse(JSON.stringify(v1)));
-assert.equal(restored.version, 2);
+assert.equal(restored.version, 3);
 assert.equal(P.balance(restored), 100 - 40);
-assert.deepEqual(P.design(restored), { look: "light-academia", variant: "f", pet: "no-pet", room: "library" });
+assert.deepEqual(P.design(restored), { look: "light-academia", variant: "f", pet: "no-pet", room: "room-light-academia" });
 assert.equal(P.player(restored).xp, 500, "refunds give no XP");
 const upgraded = P.upgrade(JSON.parse(JSON.stringify(v1)));
 assert.equal(P.upgrade(upgraded), upgraded, "upgrading twice is a no-op");
@@ -194,7 +226,7 @@ assert.equal(P.upgrade(upgraded), upgraded, "upgrading twice is a no-op");
 assert.deepEqual(P.validateBackup(JSON.parse(JSON.stringify(data))), JSON.parse(JSON.stringify(data)));
 assert.deepEqual(P.validateBackup(JSON.parse(JSON.stringify(shopper))), JSON.parse(JSON.stringify(shopper)));
 assert.throws(() => P.validateBackup({ ...shopper, equipped: "goth" }));
-assert.throws(() => P.validateBackup({ ...shopper, design: { look: "hacker", pet: "owl", room: "study-nook" } }));
+assert.throws(() => P.validateBackup({ ...shopper, design: { look: "hacker", pet: "owl", room: "room-cottagecore" } }));
 assert.throws(() => P.validateBackup({ ...shopper, design: { ...shopper.design, variant: "other" } }));
 assert.throws(() => P.validateBackup({ ...data, modules: { invalid: {} } }));
 console.log("Progression checks passed: levels, rewards, bonuses, shop, furniture, v1 upgrade, and backup validation.");

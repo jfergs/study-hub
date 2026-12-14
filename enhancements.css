@@ -29,7 +29,7 @@ body {
 }
 main { width: min(980px, 100%); min-width: 0; }
 main:focus { outline: none; }
-.studio-scene { max-width: 760px; margin-inline: auto; }
+.studio-scene { max-width: 600px; margin-inline: auto; }
 h1, h2, h3, .brand, .eyebrow, .banner, button, .button, .tabs a, .dock a, .tag, .tile span, .credit-chip, .hud, legend, summary, .meta, .stats strong, th {
   font-family: var(--pixel); font-weight: 400; font-synthesis: none; letter-spacing: .02em;
 }
@@ -310,3 +310,16 @@ fieldset { min-width: 0; }
 .shop-detail .variant-picker { margin: .4rem 0 .2rem; }
 .shop-detail .variant-picker .tile { min-height: 104px; padding: .35rem .2rem; }
 .shop-detail .variant-picker .tile > img { height: 64px; }
+
+/* Room tiers */
+.tier-ladder { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin: .4rem 0 .6rem; }
+.tier-ladder .tile { min-height: 0; padding: .3rem .2rem; }
+.tier-ladder .tile > img { height: 58px; object-fit: contain; }
+.tier-ladder .tile span { font-size: .95rem; }
+.tier-ladder .tile small { font-size: .75rem; }
+#room-upgrade { width: 100%; margin-top: .5rem; }
+.room-head .actions { margin-top: 0; }
+.rooms .tile > img { object-fit: contain; }
+.studio-scene { background: radial-gradient(ellipse at 50% 60%, #3a2c4e, #1d1530 70%); }
+.room-head .actions { flex-wrap: wrap; gap: .45rem; }
+.room-head .actions > * { flex: 0 0 auto; width: auto; min-height: 42px; padding: .35rem .8rem; font-size: 1.15rem; }

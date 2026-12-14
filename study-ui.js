@@ -1,13 +1,6 @@
 const StudyUI = (() => {
-  const roomIllustrations = {
-    "secret-library": "art/dark-academia-cutaway.png",
-    "study-nook": "art/cottagecore-cutaway.png",
-    "cyber-studio": "art/cyberpunk-cutaway.png",
-    "pastel-nook": "art/kawaii-pastel-cutaway.png",
-    library: "art/library-three-quarter.png",
-    observatory: "art/observatory-three-quarter.png",
-    "supreme-court": "art/supreme-court-three-quarter.png"
-  };
+  const roomArt = (roomId, tier) => roomId === "supreme-court" ? "art/supreme-court-three-quarter.png" :
+    `art/rooms/${Progression.item(roomId)?.theme || "cottagecore"}-${tier || 1}.png`;
   const powerIcons = { fifty: "focus-brew", hint: "memory-tonic", retry: "stamina-tea", swap: "espresso-elixir", book: "open-book" };
   const spritePath = key => {
     const [kind, id] = key.split("/");
@@ -15,7 +8,7 @@ const StudyUI = (() => {
   };
   const lookKey = (id, variant) => "look/" + id + "-" + variant;
   const thumb = entry => entry.slot === "look" ? spritePath(lookKey(entry.id, Progression.design(current).variant)) :
-    entry.slot === "pet" ? (entry.id === "no-pet" ? "" : spritePath("pet/" + entry.id)) : roomIllustrations[entry.id];
+    entry.slot === "pet" ? (entry.id === "no-pet" ? "" : spritePath("pet/" + entry.id)) : roomArt(entry.id, Progression.roomTier(current, entry.id));
   const images = new Map();
   function image(path, onload) {
     let picture = images.get(path);
@@ -327,9 +320,9 @@ const StudyUI = (() => {
   }
 
   function paint(canvas, items, furniture, visit, redraw) {
-    const background = roomIllustrations[items.room.id] ? image(roomIllustrations[items.room.id], redraw) : null;
+    const background = image(roomArt(items.room.id, visit.tier || Progression.roomTier(current, items.room.id)), redraw);
     return StudioArt.draw(canvas, items, background, { ...visit, furniture, closeup: visit.closeup,
-      cutaway: Progression.cutawayRooms.has(items.room.id), sprites: sprites(items, furniture, redraw) });
+      sprites: sprites(items, furniture, redraw) });
   }
 
   const resolve = design => ({ look: Progression.item(design.look), variant: design.variant,
@@ -375,9 +368,13 @@ const StudyUI = (() => {
         ${thumb(item) ? `<img src="${thumb(item)}" alt="" loading="lazy">` : `<span class="tile-empty" aria-hidden="true">—</span>`}
         <span>${esc(item.label)}</span><small>${equipped[item.slot] === item.id ? "Equipped" : "Equip"}</small></button>`;
     const earned = achievements();
+    const tier = Progression.roomTier(current, items.room.id);
+    const tiers = items.room.tiers || [items.room.label];
     app.innerHTML = `<section class="room-head">
-        <div><div class="eyebrow">Your study room</div><h1>${esc(items.room.label)}</h1></div>
-        <a class="button secondary" href="#shop/decor">Decorate</a>
+        <div><div class="eyebrow">${esc(items.room.label)}${tiers.length > 1 ? ` · Tier ${tier} of ${tiers.length}` : ""}</div>
+          <h1>${esc(tiers[tier - 1])}</h1></div>
+        <div class="actions">${tier < tiers.length ? `<a class="button" href="#shop/rooms" data-upgrade-link>Upgrade room</a>` : ""}
+          <a class="button secondary" href="#shop/decor">Decorate</a></div>
       </section>
       <section class="player-card">
         <canvas class="portrait" id="player-portrait" width="96" height="96" aria-hidden="true"></canvas>
@@ -387,15 +384,15 @@ const StudyUI = (() => {
         <div class="player-stats"><span>${coin(20)} ${points}</span><span class="streak">${player.streak}-day streak</span></div>
       </section>
       <div id="studio-preview" class="studio-scene" role="img" aria-label="${esc(items.look.label)} in the ${esc(items.room.label)}">
-        <canvas width="800" height="480"></canvas>
+        <canvas width="720" height="600"></canvas>
         <div id="studio-fallback" class="studio-fallback" hidden>Loading your room…</div>
       </div>
       <div class="room-controls" aria-label="Walk around the room">
         <div class="dpad">
-          <button class="secondary" data-walk="-10,0" aria-label="Walk left">◀</button>
-          <button class="secondary" data-walk="0,-6" aria-label="Walk back">▲</button>
-          <button class="secondary" data-walk="0,6" aria-label="Walk forward">▼</button>
-          <button class="secondary" data-walk="10,0" aria-label="Walk right">▶</button>
+          <button class="secondary" data-walk="-9,0" aria-label="Walk left">◀</button>
+          <button class="secondary" data-walk="0,-5" aria-label="Walk back">▲</button>
+          <button class="secondary" data-walk="0,5" aria-label="Walk forward">▼</button>
+          <button class="secondary" data-walk="9,0" aria-label="Walk right">▶</button>
         </div>
         <button id="room-interact" disabled>Interact</button>
         <button id="avatar-zoom" class="secondary" aria-pressed="${closeup}">Close-up</button>
@@ -431,7 +428,7 @@ const StudyUI = (() => {
     const roomMessage = app.querySelector("#room-message");
     const navButtons = [...app.querySelectorAll("[data-walk]")];
     const roomId = items.room.id;
-    if (!roomVisits.has(roomId)) roomVisits.set(roomId, { position: { x: 80, y: 82 }, lit: false, watered: false });
+    if (!roomVisits.has(roomId)) roomVisits.set(roomId, { position: { s: .55, t: .55 }, lit: false, watered: false });
     const visit = roomVisits.get(roomId);
     const installed = Progression.roomFurniture(current, roomId);
     let nearby;
@@ -441,26 +438,26 @@ const StudyUI = (() => {
       const drawn = paint(canvas, items, installed, { ...visit, closeup }, drawRoom);
       canvas.hidden = !drawn;
       scene.querySelector("#studio-fallback").hidden = drawn;
-      nearby = installed.find(([, item]) => item.action && Math.hypot(item.x - visit.position.x, (item.y - visit.position.y) * 1.6) <= 18);
+      nearby = installed.find(([, item]) => item.action && Math.hypot(item.s - visit.position.s, item.t - visit.position.t) <= .24);
       interact.disabled = !drawn || closeup || !nearby;
       interact.textContent = nearby ? nearby[1].action : "Interact";
     }
-    function walk(x, y) {
+    const frame = () => StudioArt.layout(roomId, image(roomArt(roomId, Progression.roomTier(current, roomId))));
+    function walk(target) {
       if (closeup) return;
-      const cutaway = Progression.cutawayRooms.has(roomId);
-      y = Math.max(cutaway ? 66 : 65, Math.min(cutaway ? 88 : 90, y));
-      const inset = cutaway ? Math.max(28, 33 + (y - 74) * 2.15) : 14;
-      x = Math.max(inset, Math.min(160 - inset, x));
+      target = StudioArt.clamp(target);
       cancelAnimationFrame(animation);
       const from = { ...visit.position };
-      if (x !== from.x) visit.facing = x < from.x ? "left" : "right";
+      const [x0] = StudioArt.toScreen(frame(), from);
+      const [x1] = StudioArt.toScreen(frame(), target);
+      if (Math.abs(x1 - x0) > .5) visit.facing = x1 < x0 ? "left" : "right";
       const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 :
-        Math.min(700, Math.hypot(x - from.x, y - from.y) * 16);
+        Math.min(800, Math.hypot(target.s - from.s, target.t - from.t) * 1400);
       const start = performance.now();
       function step(time) {
         if (!scene.isConnected) return;
         const t = duration ? Math.min(1, (time - start) / duration) : 1;
-        visit.position = { x: from.x + (x - from.x) * t, y: from.y + (y - from.y) * t };
+        visit.position = { s: from.s + (target.s - from.s) * t, t: from.t + (target.t - from.t) * t };
         visit.step = t < 1 ? Math.abs(Math.sin((time - start) / 60)) : 0;
         drawRoom();
         if (t < 1) animation = requestAnimationFrame(step);
@@ -472,14 +469,16 @@ const StudyUI = (() => {
     navButtons.forEach(button => {
       button.onclick = () => {
         const [dx, dy] = button.dataset.walk.split(",").map(Number);
-        walk(visit.position.x + dx, visit.position.y + dy);
+        walk(StudioArt.step(frame(), visit.position, dx, dy));
       };
     });
     canvas.onclick = event => {
       if (closeup) return;
       const bounds = event.currentTarget.getBoundingClientRect();
-      const y = (event.clientY - bounds.top) / bounds.height * 96;
-      if (y >= 58) walk((event.clientX - bounds.left) / bounds.width * 160, y);
+      const x = (event.clientX - bounds.left) / bounds.width * StudioArt.UNITS.w;
+      const y = (event.clientY - bounds.top) / bounds.height * StudioArt.UNITS.h;
+      const spot = StudioArt.toFloor(frame(), x, y);
+      if (StudioArt.onFloor(spot)) walk(spot);
     };
     interact.onclick = () => {
       if (!nearby) return;
@@ -536,6 +535,7 @@ const StudyUI = (() => {
 
   const shopTabs = { looks: "Looks", pets: "Pets", rooms: "Rooms", decor: "Décor", supplies: "Supplies" };
   const shopSelection = {};
+  const shopTier = {};
 
   function shopEntries(tab) {
     if (tab === "supplies") return Object.entries(Progression.powerups).map(([id, item]) => ({ id, ...item, kind: "power" }));
@@ -576,6 +576,35 @@ const StudyUI = (() => {
     return thumb(entry);
   }
 
+  function tierLadder(room) {
+    const tiers = room.tiers || [];
+    if (tiers.length < 2) return "";
+    const have = Progression.roomTier(current, room.id);
+    const showing = shopTier[room.id] || have;
+    return `<div class="tier-ladder" role="group" aria-label="Room tiers">${tiers.map((name, i) => {
+      const tier = i + 1;
+      const rule = Progression.tierRules[tier];
+      const note = !current.owned.includes(room.id) ? (tier === 1 ? "Tier 1" : `Tier ${tier} · Lv ${rule.level}`) :
+        tier <= have ? "Unlocked" : `Lv ${rule.level} · ${rule.price}`;
+      return `<button type="button" class="tile tier ${tier <= have && current.owned.includes(room.id) ? "is-owned" : ""}" data-tier="${tier}" aria-pressed="${tier === showing}">
+        <img src="${roomArt(room.id, tier)}" alt=""><span>${esc(name)}</span><small>${esc(note)}</small></button>`;
+    }).join("")}</div>`;
+  }
+
+  function upgradeButton(room) {
+    const tiers = room.tiers || [];
+    if (!current.owned.includes(room.id) || tiers.length < 2) return "";
+    const have = Progression.roomTier(current, room.id);
+    if (have >= tiers.length) return `<p class="muted">Fully upgraded.</p>`;
+    const rule = Progression.tierRules[have + 1];
+    const player = Progression.player(current);
+    const credits = Progression.balance(current);
+    const ready = player.level >= rule.level && credits >= rule.price;
+    const label = player.level < rule.level ? `Reach Level ${rule.level} to upgrade` :
+      credits < rule.price ? `Need ${rule.price - credits} more to upgrade` : `Upgrade to ${tiers[have]} · ${rule.price}`;
+    return `<button id="room-upgrade" class="${ready ? "" : "secondary"}" ${ready ? "" : "disabled"}>${ready ? coin(18) + " " : ""}${esc(label)}</button>`;
+  }
+
   async function shop(requested) {
     const tab = Object.hasOwn(shopTabs, requested) ? requested : "looks";
     const hash = location.hash;
@@ -598,7 +627,7 @@ const StudyUI = (() => {
         `<a href="#shop/${key}" ${key === tab ? 'aria-current="page"' : ""}>${label}</a>`).join("")}</nav>
       ${tab === "decor" ? `<p class="muted">Furniture goes in your equipped room: <strong>${esc(Progression.item(equipped.room).label)}</strong>.</p>` : ""}
       <section class="shop-preview">
-        ${scenic ? `<div class="studio-scene small"><canvas width="640" height="384" aria-hidden="true"></canvas></div>` :
+        ${scenic ? `<div class="studio-scene small"><canvas width="720" height="600" aria-hidden="true"></canvas></div>` :
           `<div class="supply-art"><img src="${entryImage(selected)}" alt=""></div>`}
         <div class="shop-detail">
           <div class="eyebrow">${state.owned ? "In your collection" : state.locked ? "Locked" : "Preview"}</div>
@@ -606,7 +635,9 @@ const StudyUI = (() => {
           ${selected.text ? `<p>${esc(selected.text)}</p>` : ""}
           ${tab === "looks" ? `${variantPicker(selected.id, equipped.variant)}<p class="muted">Buying a look unlocks all three.</p>` : ""}
           ${selected.action ? `<p class="muted">In your room: ${esc(selected.action.toLowerCase())}.</p>` : ""}
+          ${tab === "rooms" ? tierLadder(selected) : ""}
           <button id="shop-action" ${state.enabled ? "" : "disabled"}>${state.price && state.enabled ? coin(18) + " " : ""}${esc(state.action)}</button>
+          ${tab === "rooms" ? upgradeButton(selected) : ""}
           <p id="save-status" role="status"></p>
         </div>
       </section>
@@ -627,11 +658,29 @@ const StudyUI = (() => {
       if (selected.kind === "furniture" && !furniture.some(([id]) => id === selected.id)) {
         furniture.push(...Progression.roomFurniture({ ledger: { [`furniture/${design.room}/${selected.id}`]: {} } }, design.room));
       }
-      const position = { x: 80, y: Progression.cutawayRooms.has(design.room) ? 84 : 86 };
-      const redraw = () => { if (canvas.isConnected) paint(canvas, items, furniture, { position }, redraw); };
+      const position = { s: .6, t: .6 };
+      const tier = tab === "rooms" ? shopTier[selected.id] : undefined;
+      const redraw = () => { if (canvas.isConnected) paint(canvas, items, furniture, { position, tier }, redraw); };
       redraw();
     }
     app.querySelectorAll("[data-variant]").forEach(button => { button.onclick = () => chooseVariant(button.dataset.variant, () => shop(tab)); });
+    app.querySelectorAll("[data-tier]").forEach(button => {
+      button.onclick = () => {
+        shopTier[selected.id] = Number(button.dataset.tier);
+        shop(tab).then(() => app.querySelector(`[data-tier="${button.dataset.tier}"]`)?.focus());
+      };
+    });
+    const upgrade = app.querySelector("#room-upgrade");
+    if (upgrade) upgrade.onclick = async () => {
+      upgrade.disabled = true;
+      try {
+        await update(data => { if (!Progression.upgradeRoom(data, selected.id, now())) throw new Error("This upgrade is not available yet."); });
+        delete shopTier[selected.id];
+        await shop(tab);
+        const status = document.querySelector("#save-status");
+        if (status) status.textContent = `Upgraded to ${selected.tiers[Progression.roomTier(current, selected.id) - 1]}! Visit your room.`;
+      } catch (error) { warning(error); }
+    };
     app.querySelectorAll("[data-pick]").forEach(button => {
       button.onclick = () => {
         shopSelection[tab] = button.dataset.pick;

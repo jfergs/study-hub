@@ -16,13 +16,29 @@ const Progression = (() => {
     { id: "calico", slot: "pet", label: "Calico study cat", price: 50 },
     { id: "owl", slot: "pet", label: "Night owl", price: 70 },
     { id: "robot", slot: "pet", label: "Helper bot", price: 90 },
-    { id: "study-nook", slot: "room", label: "Cottagecore Nook", price: 0 },
-    { id: "library", slot: "room", label: "Library", price: 50 },
-    { id: "pastel-nook", slot: "room", label: "Kawaii Pastel Nook", price: 60 },
-    { id: "secret-library", slot: "room", label: "Dark Academia Study", price: 80 },
-    { id: "cyber-studio", slot: "room", label: "Cyberpunk Studio", price: 80 },
-    { id: "observatory", slot: "room", label: "Observatory", price: 90 },
-    { id: "supreme-court", slot: "room", label: "Supreme Court", price: 0, badge: "us-civics-federalism/champion" }
+    ...[
+      ["cottagecore", "Cottagecore", 0, "Spacious Cottage Room", "Expanded Herbologist Lodge", "Grand Greenhouse Sanctuary"],
+      ["light-academia", "Light Academia", 40, "Sunlit Study Room", "Botanist’s Writing Studio", "Orangery Conservatory Library"],
+      ["artist", "Artist", 40, "Spacious Studio Room", "Atelier Creative Workshop", "Grand Loft Gallery Sanctuary"],
+      ["explorer", "Nature Explorer", 40, "Spacious Ranger Cabin", "Field Station Headquarters", "Grand Treehouse Observatory"],
+      ["skater", "Skater", 40, "Spacious Skate Room", "Urban Skate Studio", "Skate Warehouse Loft"],
+      ["varsity", "Athletic", 40, "Spacious Athlete Room", "Varsity Study Clubhouse", "Championship Arena Suite"],
+      ["surfer", "Coastal", 40, "Spacious Beach Room", "Oceanfront Surf Studio", "Coastal Beach House Pavilion"],
+      ["minimalist", "Minimalist", 40, "Spacious Zen Studio", "Architect’s Studio Loft", "Penthouse Atrium Sanctuary"],
+      ["dark-academia", "Dark Academia", 50, "Spacious Dorm Room", "Curator’s Study Library", "Grand Gothic Library Hall"],
+      ["gamer", "Gamer", 50, "Spacious Gamer Room", "Retro Arcade Den", "Mega Esports & Arcade Lounge"],
+      ["kawaii", "Kawaii", 50, "Spacious Kawaii Room", "Cute Pastel Bedroom Suite", "Kawaii Fantasy Sanctuary"],
+      ["equestrian", "Equestrian", 50, "Spacious Tack Room", "Stablemaster’s Study Suite", "Grand Country Estate Library"],
+      ["vintage", "Vintage", 50, "Spacious Retro Room", "Vintage Collector’s Den", "Retro Analog Archive Hall"],
+      ["punk", "Punk", 50, "Spacious Jam Room", "Rehearsal Studio & Den", "Underground Rock Loft"],
+      ["y2k", "Y2K Pop Star", 50, "Spacious Star Bedroom", "Pop Star Studio Suite", "Neon Pop Penthouse Suite"],
+      ["witchcore", "Witchcore", 60, "Apprentice Study Room", "Hearth Witch Sanctuary", "Enchanted Observatory Tower"],
+      ["goth", "Goth", 60, "Spacious Attic Studio", "Nocturnal Study Parlor", "Gothic Cathedral Sanctuary"],
+      ["hacker", "Cyberpunk", 60, "Spacious Cyber Room", "Hacker’s Workshop Suite", "Megacity Penthouse Command"],
+      ["solarpunk", "Solarpunk", 60, "Spacious Solarpunk Room", "Solar Laboratory & Studio", "Orbital Solarium Sanctuary"],
+      ["regency", "Regency", 60, "Spacious Regency Chamber", "Regency Salon Study", "Grand Palace Royal Library"]
+    ].map(([theme, label, price, ...tiers]) => ({ id: "room-" + theme, slot: "room", theme, label, price, tiers })),
+    { id: "supreme-court", slot: "room", label: "Supreme Court", price: 0, badge: "us-civics-federalism/champion", tiers: ["Supreme Court"] }
   ];
   // Version 1 avatar pieces. Purchases are refunded once when a profile is upgraded.
   const retired = { owl: 30, rocket: 100, crown: 200, cap: 20, sparkles: 45, artist: 45, goth: 45, cyber: 45,
@@ -33,10 +49,10 @@ const Progression = (() => {
     assisted: { xp: 3 }, effort: { xp: 2 }, redemption: { credits: 3, xp: 10 }, session: { xp: 15 },
     daily: { credits: 5, xp: 20 }, quest: { credits: 15, xp: 40 }, chapter: { credits: 20, xp: 60 },
     boss: { credits: 60, xp: 150 }, pass: .8 };
-  const defaults = { look: "light-academia", pet: "no-pet", room: "study-nook" };
+  const defaults = { look: "light-academia", pet: "no-pet", room: "room-cottagecore" };
   // Every look comes in three presentations. Buying a look unlocks all three.
   const variants = { f: "Female", m: "Male", nb: "Non-binary" };
-  const fresh = () => ({ version: 2, modules: {}, ledger: {}, owned: Object.values(defaults), equipped: defaults.look, badges: {} });
+  const fresh = () => ({ version: 3, modules: {}, ledger: {}, owned: Object.values(defaults), equipped: defaults.look, badges: {} });
   const item = id => cosmetics.find(entry => entry.id === id);
   const design = data => {
     const saved = { ...defaults, ...data.design };
@@ -51,21 +67,40 @@ const Progression = (() => {
     data.design = { ...design(data), variant };
     return true;
   }
-  function upgrade(data, date = new Date().toISOString()) {
-    if (data.version === 2) return data;
-    if (data.version !== 1) throw new Error("This progress was saved by an unknown Study Hub version.");
-    for (const [id, price] of Object.entries(retired)) {
-      const spent = data.ledger["cosmetic/" + id];
-      if (spent && !data.ledger["refund/" + id]) data.ledger["refund/" + id] = { delta: -spent.delta || price, xp: 0, date, rulesVersion: 2 };
+  // Version 2 room IDs. Owned rooms, the equipped room and their furniture move to the new themes.
+  const roomRenames = { "study-nook": "room-cottagecore", library: "room-light-academia", "pastel-nook": "room-kawaii",
+    "secret-library": "room-dark-academia", "cyber-studio": "room-hacker", observatory: "room-witchcore" };
+  function renameRooms(data) {
+    data.owned = [...new Set((data.owned || []).map(id => roomRenames[id] || id))];
+    if (data.design?.room) data.design.room = roomRenames[data.design.room] || data.design.room;
+    for (const key of Object.keys(data.ledger || {})) {
+      const match = key.match(/^furniture\/([^/]+)\/(.+)$/);
+      if (match && roomRenames[match[1]]) {
+        data.ledger[`furniture/${roomRenames[match[1]]}/${match[2]}`] ||= data.ledger[key];
+        delete data.ledger[key];
+      }
     }
-    const rooms = (data.owned || []).filter(id => item(id)?.slot === "room");
-    const room = item(data.design?.room)?.slot === "room" ? data.design.room : defaults.room;
-    data.owned = [...new Set([...Object.values(defaults), ...rooms])];
-    data.design = { ...defaults, room: data.owned.includes(room) ? room : defaults.room };
-    data.equipped = defaults.look;
-    data.version = 2;
+  }
+  function upgrade(data, date = new Date().toISOString()) {
+    if (data.version === 3) return data;
+    if (data.version !== 1 && data.version !== 2) throw new Error("This progress was saved by an unknown Study Hub version.");
+    renameRooms(data);
+    if (data.version === 1) {
+      for (const [id, price] of Object.entries(retired)) {
+        const spent = data.ledger["cosmetic/" + id];
+        if (spent && !data.ledger["refund/" + id]) data.ledger["refund/" + id] = { delta: -spent.delta || price, xp: 0, date, rulesVersion: 2 };
+      }
+      const rooms = data.owned.filter(id => item(id)?.slot === "room");
+      const room = item(data.design?.room)?.slot === "room" ? data.design.room : defaults.room;
+      data.owned = [...new Set([...Object.values(defaults), ...rooms])];
+      data.design = { ...defaults, room: data.owned.includes(room) ? room : defaults.room };
+      data.equipped = defaults.look;
+    }
+    data.owned = [...new Set([...data.owned.filter(id => item(id)), ...Object.values(defaults)])];
+    data.version = 3;
     return data;
   }
+
   const powerups = {
     fifty: { label: "50/50", price: 12, text: "Remove two incorrect choices." },
     hint: { label: "Oracle", price: 8, text: "Reveal a study hint." },
@@ -87,18 +122,31 @@ const Progression = (() => {
     data.ledger[key] = { delta: -furniture[id].price, xp: 0, date, rulesVersion: rules.version };
     return true;
   }
-  const cutawayRooms = new Set(["study-nook", "secret-library", "cyber-studio", "pastel-nook"]);
-  // Floor anchors on the shared 160 × 96 grid: x, y (feet), height in grid units.
-  const anchors = {
-    cutaway: { rug: [80, 80, 13], lamp: [23, 72, 25], planter: [137, 73, 21], shelf: [97, 64, 24] },
-    flat: { rug: [80, 85, 14], lamp: [9, 84, 34], planter: [151, 86, 28], shelf: [124, 68, 32] }
-  };
+  // Furniture sits on the room's floor, given as (s, t): s runs from the back corner to the right corner,
+  // t from the back corner to the left corner. h is the height relative to a standing character.
+  const anchors = { rug: [.5, .5, .5], lamp: [.18, .78, .95], planter: [.8, .16, .7], shelf: [.08, .4, .95] };
   const roomFurniture = (data, room) => Object.entries(furniture)
     .filter(([id]) => Object.hasOwn(data.ledger, `furniture/${room}/${id}`))
     .map(([id, entry]) => {
-      const [x, y, h] = anchors[cutawayRooms.has(room) ? "cutaway" : "flat"][id];
-      return [id, { ...entry, x, y, h }];
+      const [s, t, h] = anchors[id];
+      return [id, { ...entry, s, t, h }];
     });
+  // Room upgrades: tier 2 and tier 3 cost credits and need a minimum level.
+  const tierRules = { 2: { price: 60, level: 3 }, 3: { price: 120, level: 7 } };
+  function roomTier(data, room) {
+    let tier = 1;
+    while (tier < (item(room)?.tiers?.length || 1) && data.ledger[`room-tier/${room}/${tier + 1}`]) tier++;
+    return tier;
+  }
+  function upgradeRoom(data, room, date) {
+    const entry = item(room);
+    if (entry?.slot !== "room" || !data.owned.includes(room)) return false;
+    const next = roomTier(data, room) + 1;
+    const rule = tierRules[next];
+    if (!rule || next > entry.tiers.length || player(data).level < rule.level || balance(data) < rule.price) return false;
+    data.ledger[`room-tier/${room}/${next}`] = { delta: -rule.price, xp: 0, date, rulesVersion: rules.version };
+    return true;
+  }
   const dayKey = (date = new Date()) => {
     const d = new Date(date);
     return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
@@ -338,7 +386,7 @@ const Progression = (() => {
   }
 
   function validateBackup(data) {
-    if (data && typeof data === "object" && data.version === 1) {
+    if (data && typeof data === "object" && (data.version === 1 || data.version === 2)) {
       try { data = upgrade(structuredClone(data)); } catch { throw new Error("This is not a valid Study Hub backup."); }
     }
     const record = value => value && typeof value === "object" && !Array.isArray(value) &&
@@ -368,7 +416,7 @@ const Progression = (() => {
       record(m.active) && Object.entries(m.active).every(([key, id]) => typeof id === "string" &&
         Object.hasOwn(m.sessions, id) && m.sessions[id].key === key && !m.sessions[id].result);
     const known = id => cosmetics.some(item => item.id === id);
-    if (!record(data) || data.version !== 2 || !values(data.modules, module) ||
+    if (!record(data) || data.version !== 3 || !values(data.modules, module) ||
         !values(data.ledger, e => record(e) && Number.isSafeInteger(e.delta) && (e.xp === undefined || integer(e.xp))) || !integer(balance(data)) ||
         !values(data.badges, b => record(b) && typeof b.label === "string") ||
         !strings(data.owned) || !data.owned.every(known) || !data.owned.includes(defaults.look) ||
@@ -381,12 +429,12 @@ const Progression = (() => {
       return !entry || entry.slot !== slot || (slot === "look" && id !== data.equipped) ||
         ((entry.price > 0 || entry.level || entry.badge) && !data.owned.includes(id));
     }))) throw new Error("This backup contains an invalid avatar or room.");
-    return { version: 2, modules: data.modules, ledger: data.ledger, owned: data.owned, equipped: data.equipped,
+    return { version: 3, modules: data.modules, ledger: data.ledger, owned: data.owned, equipped: data.equipped,
       badges: data.badges, ...(data.design ? { design: data.design } : {}),
       ...(data.powerups ? { powerups: data.powerups } : {}) };
   }
 
   return { fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
-    furnish, roomFurniture, cutawayRooms, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
+    furnish, roomFurniture, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;
