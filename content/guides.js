@@ -1,29 +1,110 @@
-window.STUDY_GUIDES = [
-  {
-    id: "scientific-method",
-    title: "The Scientific Method",
-    subject: "Science",
-    description: "Learn how scientists ask testable questions, design fair experiments, and draw evidence-based conclusions.",
-    topics: [
-      { title: "Ask & Research", body: "Start with an observable, testable question. Background research helps refine the question and identify what is already known." },
-      { title: "Hypothesis", body: "A hypothesis is a testable prediction, often written: If [independent variable], then [dependent variable], because [reason]." },
-      { title: "Fair Experiment", body: "Change one independent variable, measure the dependent variable, and keep controlled variables constant. Repeat trials to improve reliability." },
-      { title: "Analyze & Conclude", body: "Organize results, look for patterns, and decide whether evidence supports the hypothesis. A hypothesis is supported or not supported—not proven forever." }
-    ],
-    flashcards: [
-      { front: "What is the independent variable?", back: "The one factor the scientist deliberately changes." },
-      { front: "What is the dependent variable?", back: "The factor that is measured or observed in response." },
-      { front: "Why use a control group?", back: "It provides a baseline for comparison." },
-      { front: "Why repeat trials?", back: "To reduce the effect of random error and make results more reliable." },
-      { front: "What makes a question testable?", back: "Evidence can be collected through observation or an experiment to answer it." }
-    ],
-    questions: [
-      { topic: "Variables", prompt: "A student changes the hours of light plants receive and measures their height. What is the independent variable?", options: ["Plant height", "Hours of light", "Type of ruler", "Number of leaves"], answer: 1, explanation: "The independent variable is what the student deliberately changes: hours of light." },
-      { topic: "Variables", prompt: "In that experiment, what is the dependent variable?", options: ["Hours of light", "Soil type", "Plant height", "Pot size"], answer: 2, explanation: "Plant height is the measured response." },
-      { topic: "Experiments", prompt: "Which change best makes an experiment more reliable?", options: ["Changing several variables", "Repeating many trials", "Skipping measurements", "Removing the control group"], answer: 1, explanation: "Repeated trials reduce the influence of random variation." },
-      { topic: "Hypotheses", prompt: "Which statement is a testable hypothesis?", options: ["Plants are beautiful", "If light increases, then bean plants will grow taller because photosynthesis uses light", "Science is interesting", "Green is the best color"], answer: 1, explanation: "It predicts a measurable relationship and includes a scientific reason." },
-      { topic: "Conclusions", prompt: "Results do not support a hypothesis. What should the scientist do?", options: ["Change the data", "Hide the results", "Report the result and revise the hypothesis", "Call the hypothesis proven"], answer: 2, explanation: "Unexpected results are useful evidence and can lead to a better hypothesis." },
-      { topic: "Experiments", prompt: "Why should controlled variables stay the same?", options: ["To make the test fair", "To guarantee the hypothesis", "To avoid collecting data", "To change the outcome"], answer: 0, explanation: "Keeping other conditions constant isolates the effect of the independent variable." }
-    ]
-  }
+/* Anonymized curriculum based on all 10 worksheet and 3 notebook pages. */
+(() => {
+const sources={
+ archives:{label:"National Archives — Constitution",url:"https://www.archives.gov/founding-docs/constitution-transcript"},
+ bill:{label:"National Archives — Bill of Rights",url:"https://www.archives.gov/founding-docs/bill-of-rights-transcript"},
+ congress:{label:"Congress.gov — Constitution Annotated",url:"https://constitution.congress.gov/constitution/"},
+ courts:{label:"U.S. Courts — Supreme Court landmarks",url:"https://www.uscourts.gov/about-federal-courts/educational-resources/supreme-court-landmarks"},
+ uscis:{label:"USCIS — Citizenship and naturalization",url:"https://www.uscis.gov/citizenship/learn-about-citizenship/citizenship-and-naturalization"}
+};
+const topics=[
+["Federalism","Federalism divides power between the national government and state governments. Enumerated powers belong to the national government, reserved powers remain with states or the people, and concurrent powers—such as taxation—are shared. The Constitution and valid federal law are supreme when laws conflict.",["Congress, not states, declares war.","Both national and state governments may tax.","States administer elections within constitutional and federal-law limits."],"archives"],
+["Separation of powers & checks","Articles I, II, and III assign distinct—not necessarily equal—powers to the legislative, executive, and judicial branches. Checks let each branch limit specific actions of the others.",["Congress makes laws; the president enforces them; courts decide cases and interpret law.","The president may veto; two-thirds of each chamber may override.","The House impeaches; the Senate tries impeachments."],"archives"],
+["Legislative branch","Congress consists of the House and Senate. The House has 435 voting seats apportioned by population and two-year terms. The Senate has 100 members, two per state, and six-year terms.",["House qualifications: 25, seven years a citizen, state inhabitant.","Senate qualifications: 30, nine years a citizen, state inhabitant.","Congress regulates interstate commerce, appropriates funds, and declares war."],"archives"],
+["Executive branch","The president enforces law, signs or vetoes bills, nominates judges and major officers subject to Senate confirmation, conducts executive diplomacy, and commands the armed forces.",["Qualifications: natural-born citizen, at least 35, and 14 years a U.S. resident.","Commander in Chief means command of the armed forces.","Cabinet members are mainly executive-department heads who advise the president."],"archives"],
+["Judicial branch","Article III establishes the Supreme Court and permits lower federal courts. Judges are nominated by the president and confirmed by the Senate. Article III judges serve during good behavior, but may retire, resign, die, or be removed after impeachment and conviction.",["Judicial review assesses constitutionality.","The Supreme Court currently has nine statutory seats.","Courts resolve actual cases and controversies."],"courts"],
+["Bill of Rights","The first ten amendments protect liberties and limit government. Learn each actual protection rather than an oversimplified slogan.",["1: religion, speech, press, peaceful assembly, petition. 2: arms. 3: quartering. 4: searches and seizures.","5: grand jury, double jeopardy, self-incrimination, due process, takings. 6: criminal-trial rights.","7: federal civil jury. 8: bail, fines, punishment. 9: retained rights. 10: reserved powers."],"bill"],
+["Living Constitution","Article V permits formal amendment. Two-thirds of both houses, or a convention called on applications from two-thirds of state legislatures, proposes. Three-fourths of states ratify.",["The president does not sign amendment proposals.","Proposal and ratification are different stages.","There are 27 ratified amendments."],"archives"],
+["Later amendments","The Reconstruction Amendments abolished slavery with a punishment-for-crime exception, protected citizenship/due process/equal protection, and protected voting against racial discrimination.",["19: no denial of voting rights on account of sex.","24: no poll tax in federal elections.","26: no denial of voting rights to citizens 18 or older on account of age."],"congress"],
+["Landmark cases","Marbury established judicial review; McCulloch supported implied federal power and supremacy; Brown rejected state-imposed school segregation; Gideon protected counsel; Miranda required custodial-interrogation warnings; Tinker protected nondisruptive student expression.",["Roe’s 1973 constitutional holding was overruled by Dobbs in 2022.","Learn each holding, not only its date.","Case rules have limits and context."],"courts"],
+["Rights, citizenship & civic life","Due process protects life, liberty, and property through fair law and procedures. Equal protection restrains unconstitutional state discrimination. Citizenship may arise at birth, through qualifying citizen parents, or through naturalization.",["Naturalization is the legal process for an eligible noncitizen to become a citizen.","Duties are legally required when applicable; responsibilities are generally voluntary.","Citizenship through parents depends on federal law and individual facts."],"uscis"]
+].map(([title,body,points,source])=>({title,body,points,source}));
+const corrections=[
+["Powers are divided equally among three parts.","The Constitution gives distinct powers to three branches; it does not say they are equal."],
+["Declaring war is shared by federal and state governments.","Congress declares war; taxation is a concurrent power."],
+["The Third Amendment means nobody may enter a house uninvited.","It restricts quartering soldiers; the Fourth addresses unreasonable government searches."],
+["The Sixth Amendment is a ‘speedy and public lawyer.’","It guarantees a speedy, public criminal trial plus jury, notice, confrontation, compulsory process, and counsel rights."],
+["The Seventh Amendment covers criminal trials.","It preserves juries in certain federal civil cases; the Sixth covers criminal prosecutions."],
+["The Ninth and Tenth Amendments are the same.","The Ninth concerns retained rights; the Tenth concerns reserved powers."],
+["Three-fourths of states propose an amendment.","Two-thirds proposes by either route; three-fourths of states ratifies."],
+["Presidential qualifications describe the job.","Eligibility is natural-born citizenship, age 35, and 14 years’ U.S. residency."],
+["Commander in Chief means head of the executive branch.","The title specifically concerns command of the armed forces."],
+["Presidential roles are Cabinet offices.","Cabinet offices are executive departments; presidential roles are functions of the president."],
+["Justices serve until death.","Article III judges serve during good behavior and can retire, resign, or be removed."],
+["The president alone appoints justices.","The president nominates and the Senate confirms."],
+["Roe v. Wade remains controlling law.","Dobbs overruled Roe’s constitutional holding in 2022."],
+["Due process applies only after arrest.","It applies to government deprivations of life, liberty, or property in criminal and noncriminal settings."],
+["Naturalization means being born a citizen.","It is the legal process for an eligible noncitizen to become a citizen."],
+["Duties and responsibilities are just different tasks.","Duties are legally required when applicable; responsibilities are generally voluntary."],
+["The Eleventh Amendment created the Supreme Court.","It limits certain suits against states in federal court."],
+["The Twenty-fourth Amendment lowered the voting age.","It banned poll taxes in federal elections; the Twenty-sixth protects voting at 18."],
+["The First Amendment has four freedoms.","It has five: religion, speech, press, peaceful assembly, and petition."],
+["The Fourteenth Amendment only defines citizenship.","It also protects due process and equal protection against state action."]
 ];
+const raw=[
+["Federalism","Federalism means","power divided between national and state governments","power divided only among branches","rule by judges","complete state independence"],
+["Federalism","A concurrent power is","collecting taxes","declaring war","coining money","making treaties"],
+["Federalism","The power to declare war belongs to","Congress","governors","the Supreme Court","the Cabinet"],
+["Federalism","The Supremacy Clause makes supreme","the Constitution and valid federal law","every state law","presidential wishes","court rules only"],
+["Federalism","A generally reserved state power is","running public schools","printing money","making treaties","declaring war"],
+["Branches","Article I establishes","Congress","the presidency","federal courts","amendments"],
+["Branches","The executive branch mainly","enforces federal law","passes bills","tries all cases","ratifies amendments"],
+["Branches","The judicial branch mainly","decides cases and interprets law","collects taxes","commands troops","passes bills"],
+["Checks","A presidential check on Congress is","vetoing a bill","dissolving the Senate","removing representatives","ratifying amendments"],
+["Checks","A regular veto override requires","two-thirds in each chamber","a House majority","three-fourths of states","court approval"],
+["Checks","Supreme Court nominees are confirmed by","the Senate","the House","governors","the Cabinet"],
+["Checks","The sole power of impeachment belongs to","the House","the Senate","the Court","the Cabinet"],
+["Congress","House voting seats","435","100","50","538"],
+["Congress","Total senators","100","435","50","9"],
+["Congress","A House term lasts","2 years","4 years","6 years","life"],
+["Congress","A Senate term lasts","6 years","2 years","4 years","8 years"],
+["Congress","Minimum House age","25","30","35","18"],
+["Congress","Minimum Senate age","30","25","35","21"],
+["President","Minimum presidential age","35","25","30","40"],
+["President","A presidential qualification is","natural-born citizenship","a law degree","military service","being a governor"],
+["President","Commander in Chief means","command of armed forces","control of courts","leadership of Congress","control of states"],
+["President","A Cabinet member is usually","an executive-department head and adviser","a justice","a governor","a senator’s aide"],
+["President","The president may check legislation by","signing or vetoing bills","confirming judges","serving on juries","ratifying amendments"],
+["Courts","Justices are selected by","presidential nomination and Senate confirmation","national election","governors","the House alone"],
+["Courts","Article III judges serve","during good behavior","exactly 10 years","until 65","one presidential term"],
+["Courts","Judicial review means","reviewing constitutionality of government action","writing a constitution","preapproving every bill","electing judges"],
+["Rights","The First Amendment’s five freedoms include","peaceful assembly and petition","privacy and travel","arms and bail","taxes and schools"],
+["Rights","The Third Amendment addresses","quartering soldiers","searches","civil juries","self-incrimination"],
+["Rights","The Fourth Amendment addresses","unreasonable searches and seizures","quartering","double jeopardy","poll taxes"],
+["Rights","A Fifth Amendment protection is","no compelled self-incrimination","peaceful assembly","civil juries","arms"],
+["Rights","A Sixth Amendment right is","a speedy and public criminal trial","a federal civil jury","no quartering","no excessive fines"],
+["Rights","The Seventh Amendment preserves","juries in certain federal civil cases","criminal grand juries","voting at 18","religious freedom"],
+["Rights","The Eighth Amendment prohibits","cruel and unusual punishments","all searches","state taxes","jury service"],
+["Rights","The Ninth Amendment says","people retain unlisted rights","states coin money","only listed rights exist","Congress runs schools"],
+["Rights","The Tenth Amendment reserves","undelegated non-prohibited powers to states or people","all power to Congress","war power to states","amending power to courts"],
+["Amendments","The congressional proposal threshold is","two-thirds of both houses","one-half","three-fourths","unanimous"],
+["Amendments","The state ratification threshold is","three-fourths","two-thirds","one-half","all states"],
+["Amendments","The president signs amendment proposals","No","Always","After ratification","With court approval"],
+["Amendments","The Thirteenth Amendment","abolished slavery with a punishment-for-crime exception","created citizenship","banned poll taxes","lowered voting age"],
+["Amendments","The Fourteenth Amendment includes","citizenship, due process, and equal protection","only voting at 18","only speech","only arms"],
+["Amendments","The Fifteenth protects voting against denial based on","race, color, or previous servitude","age over 18","sex","poll tax"],
+["Amendments","The Nineteenth protects voting against denial based on","sex","race only","age","tax status"],
+["Amendments","The Twenty-fourth prohibits","poll taxes in federal elections","all literacy tests","voting under 21","property taxes"],
+["Amendments","The Twenty-sixth protects voting at","18 or older","21 only","16","25"],
+["Cases","Marbury v. Madison established","judicial review","school desegregation","right to counsel","student speech"],
+["Cases","McCulloch v. Maryland supported","implied federal powers and supremacy","state taxation of federal institutions","segregation","Miranda warnings"],
+["Cases","Brown v. Board held unconstitutional","state-mandated public-school segregation","student speech","federal banks","jury service"],
+["Cases","Gideon v. Wainwright protected","counsel for indigent criminal defendants","civil juries in all cases","voting at 18","school prayer"],
+["Cases","Miranda v. Arizona requires","warnings before custodial interrogation","a jury in every dispute","automatic release","a warrant for conversation"],
+["Cases","Tinker v. Des Moines protected","nondisruptive student expression","all disruption","only adult speech","school-sponsored speech without limits"],
+["Cases","Roe v. Wade’s holding","was overruled by Dobbs in 2022","still controls unchanged","was never decided","was overruled in 1974"],
+["Rights","Due process requires","fair law and procedures before government deprivation","winning every case","rights only for citizens","states ignoring rights"],
+["Rights","Equal protection means","states may not deny equal protection of laws","equal income for all","rights only for employees","identical treatment in every situation"],
+["Citizenship","Naturalization is","legal citizenship process for an eligible noncitizen","citizenship only by birthplace","voter registration","automatic passport receipt"],
+["Citizenship","Citizenship may pass through citizen parents","when federal-law requirements are met","never","by governor order","only after age 25"],
+["Citizenship","A civic responsibility is","staying informed and voting","obeying laws","paying legally owed taxes","jury service when summoned"],
+["Citizenship","A legal duty when applicable is","jury service when summoned","joining a party","weekly volunteering","every town meeting"],
+["Amendments","The Eleventh Amendment limits","certain suits against states in federal court","presidential terms","religion","congressional salaries"],
+["Government","Separation and checks aim to","prevent concentrated and abusive power","make branches identical","eliminate disagreement","let states wage war"],
+["Government","A duty differs from a responsibility because","a duty is legally required when applicable","they are identical","responsibilities are crimes","duties apply only to officials"]
+];
+const facts=raw.map((r,i)=>({id:i+1,topic:r[0],front:r[1],answer:r[2],wrong:r.slice(3),explanation:`Correct answer: ${r[2]}. This distinction is part of the verified worksheet correction set.`}));
+const layouts=[[0,1,2,3],[1,2,3,0],[2,0,3,1],[3,1,0,2]];
+const questions=facts.flatMap(f=>layouts.map((order,v)=>{const all=[f.answer,...f.wrong],options=order.map(i=>all[i]);return{id:`civ-${String(f.id).padStart(2,"0")}-${v+1}`,topic:f.topic,prompt:(v===0?"":v===1?"Choose the accurate answer — ":v===2?"Quick check — ":"Correct the worksheet — ")+f.front,options,answer:options.indexOf(f.answer),explanation:f.explanation,source:["Rights","Amendments"].includes(f.topic)?"congress":f.topic==="Citizenship"?"uscis":f.topic==="Cases"?"courts":"archives"};}));
+window.STUDY_GUIDES=[{id:"us-civics-federalism",title:"U.S. Civics: Federalism & the Constitution",subject:"Civics",description:"A corrected, source-checked guide built from all 13 worksheet and notebook pages.",topics,corrections,questions,flashcards:facts.map(f=>({id:`card-${f.id}`,topic:f.topic,front:f.front,back:f.answer,note:f.explanation})),sources:Object.entries(sources).map(([id,s])=>({id,...s})),sourceMap:sources,packetCoverage:["Federalism","Separation of powers","Checks and balances","Legislative branch","Executive branch","Judicial branch","Bill of Rights","Living Constitution","Landmark cases","Rights under law","Citizenship","Corrected worksheet","Notebook misconceptions"]}];
+})();
