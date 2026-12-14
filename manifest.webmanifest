@@ -1,0 +1,13 @@
+{
+  "name": "Study Hub",
+  "short_name": "Study Hub",
+  "description": "Offline-friendly study guides, flashcards, and practice exams.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f8fc",
+  "theme_color": "#16213e",
+  "icons": [
+    {"src":"icons/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
+  ]
+}
