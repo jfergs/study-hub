@@ -1,5 +1,44 @@
-const CACHE = "study-hub-v2";
-const ASSETS = ["./","./index.html","./styles.css","./enhancements.css","./app.js","./content/guides.js","./manifest.webmanifest","./icons/icon.svg"];
-self.addEventListener("install", event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())));
-self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
-self.addEventListener("fetch", event => { if(event.request.method !== "GET") return; event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => { const copy=response.clone(); caches.open(CACHE).then(cache=>cache.put(event.request,copy)); return response; }).catch(() => caches.match("./index.html")))); });
+const CACHE = "study-hub-v16";
+const CORE = ["./", "./index.html", "./styles.css", "./enhancements.css", "./app.js",
+  "./progression.js", "./studio-art.js", "./study-ui.js", "./content/guides.js", "./manifest.webmanifest",
+  "./icons/icon.svg"];
+const ART = ["./art/dark-academia-cutaway.png", "./art/cottagecore-cutaway.png",
+  "./art/cyberpunk-cutaway.png", "./art/kawaii-pastel-cutaway.png",
+  "./art/library-three-quarter.png", "./art/observatory-three-quarter.png", "./art/supreme-court-three-quarter.png",
+  "./art/student-outfits.png", "./art/student-outfits-classics.png", "./art/student-hair.png"];
+const urlFor = path => new URL(path, self.registration.scope).href;
+const art = new Set(ART.map(urlFor));
+const assets = new Set([...CORE.map(urlFor), ...art]);
+self.addEventListener("install", event => event.waitUntil(
+  caches.open(CACHE).then(async cache => {
+    await cache.addAll(CORE.map(path => new Request(urlFor(path), { cache: "reload" })));
+    await Promise.allSettled([...art].map(url => cache.add(new Request(url, { cache: "reload" }))));
+  })
+));
+self.addEventListener("message", event => {
+  if (event.data === "activate-update") self.skipWaiting();
+});
+self.addEventListener("activate", event => event.waitUntil(
+  caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("study-hub-") && key !== CACHE)
+    .map(key => caches.delete(key)))).then(() => self.clients.claim())
+));
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  if (!assets.has(request.url) && request.mode !== "navigate") return;
+  event.respondWith(caches.open(CACHE).then(async cache => {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    try {
+      const response = await fetch(request);
+      if (response.ok && art.has(request.url)) {
+        try { await cache.put(request, response.clone()); } catch {}
+      }
+      return response;
+    }
+    catch (error) {
+      if (request.mode !== "navigate") throw error;
+      return (await cache.match(new URL("./index.html", self.registration.scope))) || Response.error();
+    }
+  }));
+});

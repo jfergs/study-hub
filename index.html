@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#16213e">
+  <meta name="theme-color" content="#251b40">
   <meta name="description" content="An installable, offline-friendly home for study guides and practice exams.">
   <meta name="robots" content="noindex,nofollow,noarchive">
   <link rel="manifest" href="manifest.webmanifest">
@@ -15,12 +15,27 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#home" aria-label="Study Hub home"><span aria-hidden="true">✦</span> Study Hub</a>
-    <button id="theme-toggle" class="icon-button" type="button" aria-label="Toggle color theme">☾</button>
+    <a class="brand" href="#home" aria-label="StudyHub study guides"><img class="brand-emblem" src="icons/icon.svg" width="32" height="32" alt=""> StudyHub</a>
+    <nav class="topbar-actions" aria-label="Study Hub tools">
+      <span id="header-credits" class="credit-chip" aria-label="Study Credits"><span aria-hidden="true">◉</span> <span id="credit-total">0</span></span>
+      <button id="theme-toggle" class="icon-button" type="button" aria-label="Toggle color theme">☾</button>
+    </nav>
   </header>
+  <div id="app-update" class="update-notice" hidden>
+    <span>A StudyHub update is ready.</span> <button type="button" id="reload-app">Update now</button>
+  </div>
   <main id="app" tabindex="-1"></main>
-  <footer><span>Progress stays on this device.</span><span id="offline-status">Ready online</span></footer>
+  <footer><span>Progress stays on this device.</span><button type="button" class="secondary" id="share">Share Study Hub</button><span id="offline-status">Ready online</span></footer>
+  <nav class="dock" aria-label="Main navigation">
+    <a href="#profile" data-dock="room"><span aria-hidden="true">⌂</span>Room</a>
+    <a href="#home" data-dock="study"><span aria-hidden="true">▤</span>Study</a>
+    <a href="#shop" data-dock="shop"><span aria-hidden="true">◈</span>Shop</a>
+    <a href="#parent" data-dock="stats"><span aria-hidden="true">▥</span>Stats</a>
+  </nav>
   <script src="content/guides.js"></script>
+  <script src="progression.js"></script>
+  <script src="studio-art.js"></script>
+  <script src="study-ui.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
