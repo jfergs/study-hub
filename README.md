@@ -13,17 +13,23 @@ Serve the repository root with any static web server. Service workers require HT
 
 ## Progress and backups
 
-The Constitution & Government campaign combines nine source-linked chapters with checkpoints. Pass a checkpoint with at least 80% unassisted to open the next chapter. Training Grounds prioritizes weak concepts and provides three free 50/50 assists per session. Daily Quests draw from previously answered concepts.
+The Constitution & Government campaign (the Quest tab) is a trail of nine source-linked chapters. Clear a chapter's checkpoint with at least 80% unassisted to open the next one. The Boss Battle unlocks after every chapter is cleared. Training Grounds prioritizes weak concepts and gives three free 50/50s per session. Daily Quests draw from concepts already answered. Exam Simulation is always unassisted and gives the readiness baseline in Stats.
 
-The Supply Shop sells assists using earned Study Credits. Boss Battles, chapter checkpoints, and Training Grounds can use eligible inventory. Exam Simulation is always unassisted and provides the readiness baseline in the Parent Dashboard. Assisted answers count toward the session score and are labeled in review. An unassisted correct answer is required for concept mastery. XP and levels are separate from the spendable credit balance.
+Rewards live in `progression.js` (`rules`). XP and Study Credits are separate:
 
-Campaign chapter definitions, question topics, difficulty ratings, and study notes live in `content/guides.js`. The shared economy, reward caps, and catalog live in `progression.js`. Test the Home Screen install, offline operation, and backup transfer on iPhone before release.
+- Mastering a concept (first unassisted correct answer): 6–8 credits and 20–30 XP, by difficulty.
+- Reviewing a mastered concept: 6 XP each time, and 1 credit once per concept per day.
+- Assisted answers earn 3 XP, wrong answers 2 XP. Getting a missed concept right on your own adds a Comeback bonus.
+- Session bonuses: every session (+15 XP), first session of the day, Daily Quest, each checkpoint cleared (once), and the Boss Battle (once).
+- Each level needs 40 XP more than the last (100, 140, 180, …). A strong first session reaches about Level 4; Witchcore, Solarpunk and Regency looks unlock at Levels 5, 8 and 12.
 
-The avatar studio uses three-quarter room illustrations and independent avatar and furniture layers on a 640 × 384 canvas. Keep anchors on the shared 160 × 96 layout grid in `studio-art.js`, and keep item IDs stable so unlocks and backups continue to work.
+The Shop sells looks, pets, rooms, furniture (Décor) and supplies (power-ups). Supplies work in Training Grounds, checkpoints and the Boss Battle. Item IDs are stored in backups, so keep them stable. Profiles saved by the first version are upgraded automatically, with credits refunded for retired avatar pieces.
 
-Equip a room before buying furniture. The ledger records each room-specific purchase once and includes it in backups. Tap the floor or use the direction buttons to walk. When the avatar is close to an installed item, the interaction button lets the player turn on the reading lamp, open the study shelf, or water the herbs.
+The study room draws illustrated rooms, furniture, the player's look and pet on a shared 160 × 96 grid (`studio-art.js`). Furniture anchors are in `progression.js`. Art comes from the StudyHub design sheets; see `art/prompts.md`. Fonts: Jersey 15 (SIL Open Font License, `fonts/`).
 
-Open Avatar & room from the top bar to preview and equip a character, an accessory, and a study room. The same screen lets you export a backup, request persistent storage, or restore a backup. Restoring replaces the current installation's progress. Safari and the installed Home Screen app can use separate storage, so use a backup to transfer progress. Keep the backup somewhere private.
+Stats has the parent view and backups. Safari and the installed Home Screen app can use separate storage, so use a backup to transfer progress. Restoring replaces the current installation's progress. Keep backups private.
+
+Test the Home Screen install, offline operation, and backup transfer on iPhone before release.
 
 ## Privacy
 

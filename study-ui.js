@@ -8,13 +8,26 @@ const StudyUI = (() => {
     observatory: "art/observatory-three-quarter.png",
     "supreme-court": "art/supreme-court-three-quarter.png"
   };
-  const roomImages = new Map();
-  const characterSheets = {
-    outfits: "art/student-outfits.png",
-    outfits2: "art/student-outfits-classics.png",
-    hair: "art/student-hair.png"
+  const powerIcons = { fifty: "focus-brew", hint: "memory-tonic", retry: "stamina-tea", swap: "espresso-elixir", book: "open-book" };
+  const spritePath = key => {
+    const [kind, id] = key.split("/");
+    return kind === "look" ? `art/looks/${id}.png` : kind === "pet" ? `art/pets/${id}.png` : `art/furniture/${id}.png`;
   };
-  const characterImages = new Map();
+  const thumb = entry => entry.slot === "look" ? spritePath("look/" + entry.id) :
+    entry.slot === "pet" ? (entry.id === "no-pet" ? "" : spritePath("pet/" + entry.id)) : roomIllustrations[entry.id];
+  const images = new Map();
+  function image(path, onload) {
+    let picture = images.get(path);
+    if (!picture) {
+      picture = new Image();
+      picture.decoding = "async";
+      picture.src = path;
+      images.set(path, picture);
+    }
+    if (onload && !(picture.complete && picture.naturalWidth)) picture.addEventListener("load", onload, { once: true });
+    return picture;
+  }
+  const coin = (size = 18) => `<img class="coin" src="art/icons/coin.png" alt="" width="${size}" height="${size}">`;
   const roomVisits = new Map();
   let closeup = false;
   let database;
@@ -46,12 +59,12 @@ const StudyUI = (() => {
       transaction.onabort = () => reject(failure || transaction.error || new Error("Save interrupted."));
       transaction.oncomplete = () => {
         current = data;
-        document.querySelector("#credit-total").textContent = Progression.balance(data);
+        renderHud();
         resolve(result);
       };
       request.onsuccess = () => {
         try {
-          data = request.result || Progression.fresh();
+          data = Progression.upgrade(request.result || Progression.fresh(), now());
           for (const g of guides) {
             if (data.modules[g.id]) continue;
             try {
@@ -69,6 +82,16 @@ const StudyUI = (() => {
         }
       };
     });
+  }
+
+  function renderHud() {
+    const player = Progression.player(current);
+    document.querySelector("#credit-total").textContent = Progression.balance(current);
+    document.querySelector("#hud-level").textContent = "LVL " + player.level;
+    document.querySelector("#hud-xp").style.width = Math.round(player.into / player.needed * 100) + "%";
+    const canvas = document.querySelector("#hud-portrait");
+    const look = image(spritePath("look/" + Progression.design(current).look), () => StudioArt.portrait(canvas, look));
+    StudioArt.portrait(canvas, look);
   }
 
   function warning(error) {
@@ -115,6 +138,9 @@ const StudyUI = (() => {
         if (mode === "chapter" && (!plan[chapter] || chapter > 0 && !m.chapters?.[chapter - 1])) {
           throw new Error("Pass the previous chapter checkpoint to continue.");
         }
+        if (mode === "boss" && Object.keys(m.chapters || {}).length < plan.length) {
+          throw new Error("Clear every chapter checkpoint to unlock the Boss Battle.");
+        }
         const id = crypto.randomUUID();
         const pool = mode === "chapter" ? plan[chapter].questions : mode === "quest" ?
           g.questions.filter(q => m.stats[Progression.concept(q)]?.seen) : g.questions;
@@ -128,7 +154,8 @@ const StudyUI = (() => {
       });
       if (hash === location.hash) showQuestion(g, id, hash);
     } catch (error) {
-      if (hash === location.hash) app.innerHTML = `${back(g)}<h1>Practice unavailable</h1><p role="alert">${esc(error.message)}</p>`;
+      if (hash === location.hash) app.innerHTML = `${back(g)}<section class="card notice"><h1>${esc(modeNames[mode] || "Practice")} locked</h1>
+        <p role="alert">${esc(error.message)}</p><a class="button" href="#campaign/${g.id}">Back to the campaign</a></section>`;
     }
   }
 
@@ -142,31 +169,45 @@ const StudyUI = (() => {
     const remaining = 3 - Object.keys(session.assists).filter(index => !session.powers?.[index]).length;
     const power = session.powers?.[i];
     const canPower = ["adaptive", "boss", "chapter"].includes(session.mode);
-    const controlsHTML = canPower && !power && !session.assists[i] ? Object.entries(Progression.powerups)
-      .filter(([key]) => {
-        if (!current.powerups?.[key]) return false;
-        const picked = session.answers[i] !== undefined;
-        return key === "retry" ? picked : !picked && (key !== "hint" || q.hint) && (key !== "book" || q.notes);
-      }).map(([key, item]) => `<button class="secondary" data-power="${key}">${item.label} (${current.powerups[key]})</button>`).join("") : "";
-    app.innerHTML = `${back(g)}<h1>${modeNames[session.mode]}</h1>
-      <div class="quest-progress card"><label for="question-progress">Question ${i + 1} of ${total} · ${answered} answered</label>
-      <progress id="question-progress" max="${total}" value="${answered}"></progress></div>
-      <fieldset class="card question"><legend tabindex="-1">${esc(q.prompt)}</legend><p class="tag">${esc(q.topic)}${q.difficulty ? " · " + esc(q.difficulty) : ""}</p>
-      ${q.options.map((option, j) => session.assists[i]?.includes(j) ? "" :
-        `<label class="option"><input type="radio" name="answer" value="${j}" ${session.answers[i] === j ? "checked" : ""}> <span>${esc(option)}</span></label>`).join("")}
-      ${power ? `<p>${Progression.powerups[power]?.label || "Power-up"} used. This answer is assisted.
-        ${power === "retry" ? (session.assists[i] ? "Choose another answer." : "Your first choice was correct.") : ""}</p>` : ""}
-      ${power === "hint" ? `<p>${esc(q.hint)}</p>` : ""}
-      ${power === "book" ? `<p>${esc(q.notes)}</p>` : ""}
-      ${session.mode === "adaptive" && !power ? `<p>${session.assists[i] ? "50/50 used. This question will not earn mastery credit." : remaining + " free 50/50 assists available."}</p>
-        <button id="assist" type="button" class="secondary" ${!remaining || session.assists[i] || session.answers[i] !== undefined || q.options.length !== 4 ? "disabled" : ""}>50/50</button>` : ""}
-      ${canPower ? `<div class="actions">${controlsHTML}<a href="#shop">Supply Shop</a></div>` : ""}
+    const picked = session.answers[i] !== undefined;
+    const usable = key => !power && !session.assists[i] && (current.powerups?.[key] || 0) > 0 &&
+      (key === "retry" ? picked : !picked && (key !== "hint" || q.hint) && (key !== "book" || q.notes));
+    const tray = canPower ? `<section class="power-tray" aria-label="Power-ups">
+      ${session.mode === "adaptive" ? `<button type="button" id="assist" class="power" ${!remaining || power || session.assists[i] || picked || q.options.length !== 4 ? "disabled" : ""}>
+        <img src="art/icons/focus-brew.png" alt=""><span>Free 50/50</span><small>${remaining} left</small></button>` : ""}
+      ${Object.entries(Progression.powerups).map(([key, item]) => `<button type="button" class="power" data-power="${key}" ${usable(key) ? "" : "disabled"}>
+        <img src="art/icons/${powerIcons[key]}.png" alt=""><span>${esc(item.label)}</span><small>×${current.powerups?.[key] || 0}</small></button>`).join("")}
+      <a class="power shop-link" href="#shop/supplies"><img src="art/icons/coins.png" alt=""><span>Shop</span></a>
+    </section>` : "";
+    const last = i === total - 1;
+    app.innerHTML = `${back(g)}<section class="quiz-head">
+        <div class="banner">${esc(modeNames[session.mode])}</div>
+        <div class="quiz-meta"><span>Question ${i + 1} of ${total}</span><span>${answered} answered</span></div>
+        <div class="meter" role="progressbar" aria-label="Answered" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${answered}"><span style="width:${answered / total * 100}%"></span></div>
+      </section>
+      <fieldset class="question-card">
+        <legend class="sr-only">Question ${i + 1}</legend>
+        <p class="prompt" id="prompt" tabindex="-1">${esc(q.prompt)}</p>
+        <p class="tag">${esc(q.topic)}${q.difficulty ? " · " + esc(q.difficulty) : ""}</p>
+        <div class="options">${q.options.map((option, j) => session.assists[i]?.includes(j) ? "" :
+          `<label class="option"><input type="radio" name="answer" value="${j}" ${session.answers[i] === j ? "checked" : ""}>
+          <span class="letter" aria-hidden="true">${"ABCD"[j]}</span><span>${esc(option)}</span></label>`).join("")}</div>
+        ${session.assists[i] && !power ? `<p class="assist-note">50/50 used. This answer will not count toward mastery.</p>` : ""}
+        ${power ? `<p class="assist-note">${esc(Progression.powerups[power]?.label || "Power-up")} used. This answer is assisted.
+          ${power === "retry" ? (session.assists[i] ? "Choose another answer." : "Your first choice was correct.") : ""}</p>` : ""}
+        ${power === "hint" ? `<p class="scroll-note">${esc(q.hint)}</p>` : ""}
+        ${power === "book" ? `<p class="scroll-note">${esc(q.notes)}</p>` : ""}
       </fieldset>
-      <div class="actions"><button id="previous" ${i === 0 ? "disabled" : ""}>Previous</button>
-      <button id="advance" ${i === total - 1 ? "disabled" : ""}>Next</button>
-      <label>Jump to question <select id="jump">${session.questions.map((_, j) => `<option value="${j}" ${i === j ? "selected" : ""}>${j + 1}: ${session.answers[j] === undefined ? "Unanswered" : "Answered"}</option>`).join("")}</select></label>
-      <button id="finish" ${answered !== total ? "disabled" : ""}>Submit answers</button></div>
-      <p id="save-status" role="status">Saved locally.</p>`;
+      ${tray}
+      <div class="quiz-nav">
+        <button id="previous" class="secondary" ${i === 0 ? "disabled" : ""}>‹ Previous</button>
+        ${last ? "" : `<button id="advance" class="${picked ? "" : "secondary"}">Next ›</button>`}
+        <button id="finish" class="${answered === total ? "" : "secondary"}" ${answered !== total ? "disabled" : ""}>Submit answers</button>
+      </div>
+      <details class="jump"><summary>Jump to a question</summary>
+        <label>Question <select id="jump">${session.questions.map((_, j) => `<option value="${j}" ${i === j ? "selected" : ""}>${j + 1}: ${session.answers[j] === undefined ? "Unanswered" : "Answered"}</option>`).join("")}</select></label>
+      </details>
+      <p id="save-status" class="muted" role="status">Saved on this device.</p>`;
 
     let busy = false;
     async function act(change, focus) {
@@ -186,7 +227,7 @@ const StudyUI = (() => {
           return;
         }
         showQuestion(g, id, hash);
-        (app.querySelector(focus) || app.querySelector("legend") || app).focus();
+        (app.querySelector(focus) || app.querySelector("#prompt") || app).focus();
       } catch (error) {
         if (hash === location.hash) {
           showQuestion(g, id, hash);
@@ -199,28 +240,36 @@ const StudyUI = (() => {
         const option = Number(input.value);
         if (live.assists[i]?.includes(option)) throw new Error("That option was removed by an assist.");
         live.answers[i] = option;
-      }, "input:checked");
+      }, last ? "#finish" : "input:checked");
     });
-    app.querySelector("#previous").onclick = () => act(live => { live.position = i - 1; }, "legend");
-    app.querySelector("#advance").onclick = () => act(live => { live.position = i + 1; }, "legend");
+    app.querySelector("#previous").onclick = () => act(live => { live.position = i - 1; }, "#prompt");
+    const advance = app.querySelector("#advance");
+    if (advance) advance.onclick = () => act(live => { live.position = i + 1; }, "#prompt");
     app.querySelector("#jump").onchange = event => {
       const position = Number(event.target.value);
-      return act(live => { live.position = position; }, "legend");
+      return act(live => { live.position = position; }, "#prompt");
     };
     app.querySelector("#finish").onclick = () => act((live, data) => Progression.complete(data, g.id, live, now()), "h1");
     const assist = app.querySelector("#assist");
-    if (assist) assist.onclick = () => act(live => Progression.assist(live, i, shuffle), "legend");
+    if (assist) assist.onclick = () => act(live => {
+      if (!Progression.assist(live, i, shuffle)) throw new Error("The free 50/50 cannot be used here.");
+    }, "#prompt");
     app.querySelectorAll("[data-power]").forEach(button => {
       button.onclick = () => act((live, data) => {
         if (!Progression.usePower(data, live, i, button.dataset.power, g, shuffle)) {
           throw new Error("This power-up cannot be used on the current answer.");
         }
-      }, "legend");
+      }, "#prompt");
     });
+  }
+
+  function unlockedBetween(before, after) {
+    return Progression.cosmetics.filter(item => item.level && item.level > before && item.level <= after);
   }
 
   function showResults(g, session) {
     const r = session.result;
+    const player = Progression.player(current);
     const topics = new Map();
     session.questions.forEach((q, i) => {
       const tally = topics.get(q.topic) || { right: 0, total: 0 };
@@ -230,217 +279,176 @@ const StudyUI = (() => {
     });
     const weak = [...topics].filter(([, s]) => s.right < s.total)
       .sort(([, a], [, b]) => a.right / a.total - b.right / b.total).slice(0, 3).map(([topic]) => topic);
-    app.innerHTML = `${back(g)}<section class="card result"><h1 tabindex="-1">${r.score}%</h1>
-      <p>${r.correct} of ${r.size} correct · ${r.assisted} assisted · +${r.points} credits</p>
-      ${r.mode === "chapter" ? `<p>${!r.assisted && r.correct / r.size >= .8 ? "Checkpoint passed." : "Score at least 80% without assists to advance."}</p><a href="#campaign/${g.id}">Return to campaign</a>` : ""}
-      ${r.badges.length ? `<p role="status">Achievements: ${esc(r.badges.join(", "))}</p>` : ""}
-      ${weak.length ? `<p>Review next: ${esc(weak.join(", "))}</p>` : ""}</section>
-      <h2>Answer review</h2>${session.questions.map((q, i) => {
+    const levelUp = r.levelAfter > r.levelBefore;
+    const unlocks = levelUp ? unlockedBetween(r.levelBefore, r.levelAfter) : [];
+    const misses = session.questions.filter((q, i) => session.answers[i] !== q.answer).length;
+    const passedChapter = r.mode === "chapter" && !r.assisted && r.correct / r.size >= Progression.rules.pass;
+    const next = r.mode === "chapter" ? `<a class="button" href="#campaign/${g.id}">${passedChapter ? "Continue the campaign" : "Back to the campaign"}</a>` :
+      `<a class="button" href="#adaptive/${g.id}">Train weak spots</a>`;
+    app.innerHTML = `${back(g)}<section class="result-card">
+        <div class="banner">${esc(modeNames[r.mode] || "Practice")} complete</div>
+        <h1 tabindex="-1" class="score">${r.score}%</h1>
+        <p>${r.correct} of ${r.size} correct${r.assisted ? ` · ${r.assisted} assisted` : ""}</p>
+        <div class="reward-row">
+          <span class="reward">${coin(24)} +${r.points}</span>
+          ${r.xp !== undefined ? `<span class="reward xp">+${r.xp} XP</span>` : ""}
+        </div>
+        ${levelUp ? `<div class="level-up" role="status"><strong>Level up!</strong> You reached Level ${r.levelAfter}.
+          ${unlocks.length ? `<span>Unlocked: ${unlocks.map(item => esc(item.label)).join(", ")}. <a href="#shop/looks">Claim in the Shop</a></span>` : ""}</div>` : ""}
+        <div class="level-meter"><span>LVL ${player.level} · ${esc(player.title)}</span>
+          <span class="meter"><span style="width:${Math.round(player.into / player.needed * 100)}%"></span></span>
+          <small>${player.into} / ${player.needed} XP to Level ${player.level + 1}</small></div>
+        ${r.mode === "chapter" ? `<p class="${passedChapter ? "good" : "bad"}">${passedChapter ? "Checkpoint cleared! The next chapter is open." : "Score at least 80% without assists to clear this checkpoint."}</p>` : ""}
+        ${r.mode === "boss" && r.bonuses?.some(b => b.label === "Boss defeated") ? `<p class="good">Boss defeated!</p>` : ""}
+        ${r.bonuses?.length ? `<ul class="bonus-list">${r.bonuses.map(b => `<li><span>${esc(b.label)}</span><span>${b.credits ? coin(16) + " +" + b.credits + " · " : ""}+${b.xp} XP</span></li>`).join("")}</ul>` : ""}
+        ${r.badges.length ? `<div class="medals" role="status">${r.badges.map(label => `<span class="medal"><span aria-hidden="true">★</span>${esc(label)}</span>`).join("")}</div>` : ""}
+        ${weak.length ? `<p>Review next: ${esc(weak.join(", "))}</p>` : ""}
+        <div class="actions">${next}<a class="button secondary" href="#profile">Visit your room</a><a class="button secondary" href="#shop">Shop</a></div>
+      </section>
+      <details class="review" ${misses ? "open" : ""}><summary>Answer review${misses ? ` · ${misses} to review` : " · all correct"}</summary>
+      ${session.questions.map((q, i) => {
         const answer = session.answers[i];
         const s = source(g, q.source);
-        return `<article class="card question"><h3>${answer === q.answer ? "Correct" : "Review"}: ${esc(q.prompt)}</h3>
+        const ok = answer === q.answer;
+        return `<article class="card question ${ok ? "is-right" : "is-wrong"}"><h3>${ok ? "Correct" : "Review"}: ${esc(q.prompt)}</h3>
           <p>Your answer: ${esc(q.options[answer])}${session.assists[i] || session.powers?.[i] ? " (assisted)" : ""}</p>
-          <p>Best answer: ${esc(q.options[q.answer])}</p><p>${esc(q.explanation)}</p>
+          ${ok ? "" : `<p>Best answer: ${esc(q.options[q.answer])}</p>`}<p>${esc(q.explanation)}</p>
           <a class="source" href="${esc(s.url)}" target="_blank" rel="noopener">Verify: ${esc(s.label)}</a></article>`;
-      }).join("")}<div class="actions"><a class="button" href="#adaptive/${g.id}">Adaptive review</a>
-      <a class="button secondary" href="#profile">Rewards</a><a class="button secondary" href="#guide/${g.id}">Module home</a></div>`;
+      }).join("")}</details>`;
   }
 
-  async function profile(draft = {}, requestedTab) {
-    const panels = { wardrobe: "Wardrobe", decor: "Décor", pets: "Pets" };
-    const tab = Object.hasOwn(panels, requestedTab) ? requestedTab : "wardrobe";
+  function sprites(items, furniture, redraw) {
+    const keys = ["look/" + items.look.id];
+    if (items.pet.id !== "no-pet") keys.push("pet/" + items.pet.id);
+    for (const [id] of furniture) keys.push("furniture/" + id);
+    return new Map(keys.map(key => [key, image(spritePath(key), redraw)]));
+  }
+
+  function paint(canvas, items, furniture, visit, redraw) {
+    const background = roomIllustrations[items.room.id] ? image(roomIllustrations[items.room.id], redraw) : null;
+    return StudioArt.draw(canvas, items, background, { ...visit, furniture, closeup: visit.closeup,
+      cutaway: Progression.cutawayRooms.has(items.room.id), sprites: sprites(items, furniture, redraw) });
+  }
+
+  const resolve = design => Object.fromEntries(Object.entries(design).map(([slot, id]) => [slot, Progression.item(id)]));
+
+  const achievements = () => [
+    ["first-session", "First practice completed", "Finish a practice session."],
+    ["unstoppable", "Unstoppable", "Answer ten in a row correctly without assists."],
+    ["century", "Big Brain Energy", "Answer 100 questions correctly."],
+    ["redemption", "Comeback Kid", "Get a missed concept right on your own."],
+    ...guides.flatMap(g => [
+      [g.id + "/ten", "Ten concepts mastered", "Master ten concepts without assists."],
+      [g.id + "/campaign", "Campaign Graduate", "Clear every chapter checkpoint."],
+      [g.id + "/boss", "Boss Slayer", "Win the Boss Battle."],
+      [g.id + "/perfect", "Perfect unassisted exam", "Score 100% in Exam Simulation."],
+      [g.id + "/champion", "Subject Champion", "Master every concept. Unlocks the Supreme Court room."]
+    ])
+  ];
+
+  async function profile() {
     const profileHash = location.hash;
     let error;
     try { await update(); } catch (failure) { error = failure; }
     if (location.hash !== profileHash) return;
     const equipped = Progression.design(current);
-    const catalog = Progression.cosmetics;
-    const slots = { character: "Character", tone: "Skin tone", hair: "Hairstyle", expression: "Expression", clothing: "Clothing",
-      accessory: "Headwear", eyewear: "Eyewear", gear: "Bag", prop: "Held item",
-      pet: "Pet", background: "Background", room: "Room design" };
-    const looks = {
-      Cottagecore: { clothing: "farmer", hair: "braids", accessory: "straw-hat", prop: "cocoa", room: "study-nook", pet: "calico" },
-      "Dark Academia": { clothing: "tweed", eyewear: "round-glasses", gear: "satchel", background: "stars", room: "secret-library" },
-      Hacker: { character: "rocket", clothing: "cyber", hair: "mint-sweep", accessory: "hacker-visor", background: "stars", room: "cyber-studio" },
-      "Kawaii Pastel": { clothing: "pastel", hair: "rainbow", expression: "smile-face", room: "pastel-nook", pet: "calico" },
-      Scholar: { character: "starter", clothing: "scholar-robe", accessory: "scholar-hood", prop: "scholar-book", background: "stars", room: "secret-library" },
-      "Secret Library": { room: "secret-library", background: "stars", pet: "shadow-cat" }
-    };
-    const points = Progression.balance(current);
+    const items = resolve(equipped);
     const player = Progression.player(current);
-    app.innerHTML = `<h1>Study room</h1>
-      <section class="player-strip card" aria-label="Player progress">
-        <span class="player-gem" aria-hidden="true">◆</span>
-        <div><strong>Level ${player.level} · ${player.title}</strong><label for="studio-xp">${player.xp} XP</label>
-          <progress id="studio-xp" max="150" value="${player.xp % 150}"></progress></div>
-        <p>${points} Study Credits<br><small>${player.streak}-day streak</small></p>
+    const points = Progression.balance(current);
+    const owned = slot => Progression.cosmetics.filter(item => item.slot === slot && current.owned.includes(item.id));
+    const tile = item => `<button type="button" class="tile ${equipped[item.slot] === item.id ? "is-equipped" : ""}" data-equip="${item.id}"
+        aria-pressed="${equipped[item.slot] === item.id}">
+        ${thumb(item) ? `<img src="${thumb(item)}" alt="" loading="lazy">` : `<span class="tile-empty" aria-hidden="true">—</span>`}
+        <span>${esc(item.label)}</span><small>${equipped[item.slot] === item.id ? "Equipped" : "Equip"}</small></button>`;
+    const earned = achievements();
+    app.innerHTML = `<section class="room-head">
+        <div><div class="eyebrow">Your study room</div><h1>${esc(items.room.label)}</h1></div>
+        <a class="button secondary" href="#shop/decor">Decorate</a>
       </section>
-      <div class="look-previews" role="group" aria-label="Complete look previews">
-        <label for="look-select">Preview a look</label>
-        <select id="look-select"><option value="">Choose a look</option>
-          ${Object.keys(looks).map(name => `<option>${name}</option>`).join("")}
-        </select>
-        <button type="button" class="secondary" id="show-equipped">Show equipped</button>
-        <button type="button" id="avatar-zoom" class="secondary" aria-pressed="${closeup}">Avatar close-up</button>
+      <section class="player-card">
+        <canvas class="portrait" id="player-portrait" width="96" height="96" aria-hidden="true"></canvas>
+        <div class="player-meter"><strong>Level ${player.level} · ${esc(player.title)}</strong>
+          <span class="meter"><span style="width:${Math.round(player.into / player.needed * 100)}%"></span></span>
+          <small>${player.into} / ${player.needed} XP to Level ${player.level + 1}</small></div>
+        <div class="player-stats"><span>${coin(20)} ${points}</span><span class="streak">${player.streak}-day streak</span></div>
+      </section>
+      <div id="studio-preview" class="studio-scene" role="img" aria-label="${esc(items.look.label)} in the ${esc(items.room.label)}">
+        <canvas width="800" height="480"></canvas>
+        <div id="studio-fallback" class="studio-fallback" hidden>Loading your room…</div>
       </div>
-      <section class="studio" aria-label="Avatar and room builder">
-        <div><div id="studio-preview" class="studio-scene" role="img" data-closeup="${closeup}">
-          <canvas width="640" height="384" aria-hidden="true"></canvas>
-          <div id="studio-fallback" class="studio-fallback" aria-hidden="true" hidden></div>
+      <div class="room-controls" aria-label="Walk around the room">
+        <div class="dpad">
+          <button class="secondary" data-walk="-10,0" aria-label="Walk left">◀</button>
+          <button class="secondary" data-walk="0,-6" aria-label="Walk back">▲</button>
+          <button class="secondary" data-walk="0,6" aria-label="Walk forward">▼</button>
+          <button class="secondary" data-walk="10,0" aria-label="Walk right">▶</button>
         </div>
-        <div class="room-navigation" aria-label="Walk around the room">
-          <div class="actions"><button class="secondary" data-walk="-8,0">Left</button>
-          <button class="secondary" data-walk="0,-6">Up</button>
-          <button class="secondary" data-walk="0,6">Down</button>
-          <button class="secondary" data-walk="8,0">Right</button>
-          <button id="room-interact" disabled>Interact</button></div>
-          <p id="room-message" role="status">Tap the floor or use the direction buttons to move.</p>
-        </div></div>
-        <div class="studio-controls"><div class="studio-tabs" role="group" aria-label="Studio categories">
-          ${Object.entries(panels).map(([key, label]) => `<button type="button" data-studio-tab="${key}" aria-pressed="${key === tab}">${label}</button>`).join("")}</div>
-          ${Object.entries(slots).map(([slot, label]) => `<div data-studio-panel="${slot === "pet" ? "pets" : ["room", "background"].includes(slot) ? "decor" : "wardrobe"}">
-          <label for="studio-${slot}">${label}</label>
-          <select id="studio-${slot}" data-slot="${slot}">${catalog.filter(c => (c.slot || "character") === slot)
-            .map(c => `<option value="${c.id}" ${c.id === (draft[slot] || equipped[slot]) ? "selected" : ""}>${c.label}</option>`).join("")}</select>
-          <button data-equip="${slot}">Equip</button></div>`).join("")}
-          <p>Choose any piece to preview it. Equip it to save your choice.</p>
-          <p id="studio-status" role="status"></p>
-        </div>
-      </section>
-      <section class="card" id="furniture-shop" data-studio-panel="decor" aria-label="Furniture upgrades"></section>
-      <section class="card"><h2>Level ${player.level} · ${player.title}</h2>
-      <label for="xp-progress">${player.xp} total XP</label> <progress id="xp-progress" max="150" value="${player.xp % 150}"></progress>
-      <p>${player.streak}-day streak · ${player.answered} answers ·
-      ${player.answered ? Math.round(100 * player.correct / player.answered) + "% overall accuracy" : "No accuracy data yet"}</p>
-      <p><a href="#shop">Supply Shop</a> · <a href="#parent">Parent Dashboard</a></p></section>
-      ${Object.entries(current.ledger).some(([id]) => id.startsWith("furniture/")) ? `<details class="card">
-        <summary>Furniture purchase history</summary><ul>${Object.entries(current.ledger)
-          .filter(([id]) => id.startsWith("furniture/")).reverse().map(([id, entry]) => {
-            const [, roomId, itemId] = id.split("/");
-            const roomName = catalog.find(item => item.id === roomId)?.label || "Study room";
-            const label = Progression.furniture[itemId]?.label || "Furniture";
-            return `<li>${esc(label)} · ${esc(roomName)} · ${esc(-entry.delta)} credits</li>`;
-          }).join("")}</ul></details>` : ""}
-      <h2>Achievements</h2>
-      <h3>StudyHub milestones</h3>${achievementList([
-        ["first-session", "First practice completed", "Finish a practice session."],
-        ["unstoppable", "Unstoppable", "Answer ten questions in a row correctly and without assists."],
-        ["century", "Big Brain Energy", "Answer 100 questions correctly."]
-      ])}
-      ${guides.map(g => `<h3>${esc(g.subject)}</h3>${achievementList([
-        [g.id + "/ten", "Ten concepts mastered", "Answer ten distinct concepts correctly without assists."],
-        [g.id + "/campaign", "Campaign Graduate", "Pass every chapter checkpoint."],
-        [g.id + "/perfect", "Perfect unassisted exam", "Score 100% in Exam Simulation."],
-        [g.id + "/champion", "Subject Champion", "Master every concept in this subject."]
-      ])}`).join("")}
-      ${current.badges.redemption ? `<h3>Hidden achievements</h3><p>${esc(current.badges.redemption.label)}</p>` : ""}
-      <h2>Local backup</h2><p>Safari and the Home Screen app can have separate progress. Export a backup to move your progress or recover it later.</p>
-      <div class="actions"><button id="export">Export backup</button><button id="persist" class="secondary">Request persistent storage</button></div>
-      <p><label>Restore from backup <input id="import" type="file" accept=".json,application/json"></label></p>
-      <p id="save-status" role="status">${Object.values(current.modules).some(m => m.legacyWarning) ? "Some older progress could not be read. The original browser record was kept." : "Saved locally."}</p>`;
+        <button id="room-interact" disabled>Interact</button>
+        <button id="avatar-zoom" class="secondary" aria-pressed="${closeup}">Close-up</button>
+      </div>
+      <p id="room-message" class="muted" role="status">Tap the floor or use the arrows to walk around.</p>
+      <h2 class="section-title">Your looks</h2>
+      <div class="tile-grid">${owned("look").map(tile).join("")}
+        <a class="tile tile-more" href="#shop/looks"><img src="art/icons/coins.png" alt=""><span>More looks</span><small>Shop</small></a></div>
+      <h2 class="section-title">Pets</h2>
+      <div class="tile-grid">${owned("pet").map(tile).join("")}
+        <a class="tile tile-more" href="#shop/pets"><img src="art/pets/owl.png" alt=""><span>Adopt a pet</span><small>Shop</small></a></div>
+      <h2 class="section-title">Rooms</h2>
+      <div class="tile-grid rooms">${owned("room").map(tile).join("")}
+        <a class="tile tile-more" href="#shop/rooms"><img src="art/icons/coin-bag.png" alt=""><span>New rooms</span><small>Shop</small></a></div>
+      <p id="studio-status" role="status"></p>
+      <h2 class="section-title">Achievements</h2>
+      <div class="medal-grid">${earned.map(([id, label, description]) => `<div class="medal-card ${current.badges[id] ? "earned" : ""}">
+        <span class="medal-icon" aria-hidden="true">${current.badges[id] ? "★" : "☆"}</span><strong>${esc(label)}</strong>
+        <small>${current.badges[id] ? "Earned " + esc(Progression.dayKey(current.badges[id].date)) : esc(description)}</small></div>`).join("")}</div>
+      <p class="muted">Backups and the parent view are under <a href="#parent">Stats</a>.</p>
+      <p id="save-status" role="status">${Object.values(current.modules).some(m => m.legacyWarning) ? "Some older progress could not be read. The original browser record was kept." : ""}</p>`;
     if (error) warning(error);
-    const selections = [...app.querySelectorAll("[data-slot]")];
-    let activeTab = tab;
-    function showPanel(next) {
-      activeTab = next;
-      app.querySelectorAll("[data-studio-panel]").forEach(panel => { panel.hidden = panel.dataset.studioPanel !== next; });
-      app.querySelectorAll("[data-studio-tab]").forEach(button =>
-        button.setAttribute("aria-pressed", String(button.dataset.studioTab === next)));
-    }
-    app.querySelectorAll("[data-studio-tab]").forEach(button => {
-      button.onclick = () => showPanel(button.dataset.studioTab);
-    });
-    showPanel(activeTab);
+    const portrait = app.querySelector("#player-portrait");
+    const lookImage = image(spritePath("look/" + items.look.id), () => StudioArt.portrait(portrait, lookImage));
+    StudioArt.portrait(portrait, lookImage);
+
     const scene = app.querySelector("#studio-preview");
-    for (const [key, path] of Object.entries(characterSheets)) {
-      if (characterImages.has(key)) continue;
-      const asset = new Image();
-      characterImages.set(key, asset);
-      asset.src = path;
-    }
-    for (const asset of characterImages.values()) {
-      if (!asset.complete) asset.addEventListener("load", drawRoom, { once: true });
-    }
+    const canvas = scene.querySelector("canvas");
     const interact = app.querySelector("#room-interact");
     const roomMessage = app.querySelector("#room-message");
-    const furnitureShop = app.querySelector("#furniture-shop");
-    let activeRoom;
-    let visit;
-    let nearby;
-    let painting;
-    let animation;
     const navButtons = [...app.querySelectorAll("[data-walk]")];
-    function shop(room) {
-      const saved = room === equipped.room;
-      const owned = Progression.roomFurniture(current, room);
-      furnitureShop.innerHTML = `<h2>Furniture upgrades</h2>
-        <p>${saved ? "Upgrades are installed in " + esc(catalog.find(c => c.id === room).label) + "." :
-          "Equip this room to buy furniture for it."}</p>
-        <div class="actions">${Object.entries(Progression.furniture).map(([id, item]) => {
-          const installed = owned.some(([key]) => key === id);
-          return `<button type="button" data-furniture="${id}" ${error || !saved || installed || points < item.price ? "disabled" : ""}>
-            ${item.label} · ${installed ? "Installed" : item.price + " credits"}</button>`;
-        }).join("")}</div><p id="furniture-status" role="status"></p>`;
-      furnitureShop.querySelectorAll("[data-furniture]").forEach(button => {
-        button.onclick = async () => {
-          button.disabled = true;
-          const id = button.dataset.furniture;
-          try {
-            await update(data => {
-              if (!Progression.furnish(data, room, id, now())) throw new Error("Furniture is already installed or unavailable.");
-            });
-            await profile(Object.fromEntries(selections.map(select => [select.dataset.slot, select.value])), activeTab);
-            const status = app.querySelector("#furniture-status");
-            if (status) status.textContent = Progression.furniture[id].label + " installed.";
-          } catch (failure) {
-            button.disabled = false;
-            const status = app.querySelector("#furniture-status");
-            if (status) status.textContent = failure.message;
-          }
-        };
-      });
-    }
+    const roomId = items.room.id;
+    if (!roomVisits.has(roomId)) roomVisits.set(roomId, { position: { x: 80, y: 82 }, lit: false, watered: false });
+    const visit = roomVisits.get(roomId);
+    const installed = Progression.roomFurniture(current, roomId);
+    let nearby;
+    let animation;
     function drawRoom() {
-      if (!painting || !scene.isConnected) return;
-      const installed = Progression.roomFurniture(current, activeRoom);
-      const options = { ...visit, furniture: installed, cutaway: Progression.cutawayRooms.has(activeRoom) };
-      let drawn = false;
-      try {
-        drawn = StudioArt.draw(painting.canvas, painting.items, painting.asset, { ...options, characterSheets: characterImages });
-      } catch {
-        try { drawn = StudioArt.draw(painting.canvas, painting.items, null, options); } catch {}
-      }
-      const fallback = scene.querySelector("#studio-fallback");
-      painting.canvas.hidden = !drawn;
-      fallback.hidden = drawn;
-      if (!drawn) {
-        fallback.innerHTML = `<span>${esc(painting.items.character.symbol || "✦")}</span>
-          <p>${esc(painting.items.character.label)} in ${esc(painting.items.room.label)}</p>`;
-      }
-      nearby = installed.find(([, item]) => Math.hypot(item.x - visit.position.x, item.y - visit.position.y) <= 14);
+      if (!scene.isConnected) return;
+      const drawn = paint(canvas, items, installed, { ...visit, closeup }, drawRoom);
+      canvas.hidden = !drawn;
+      scene.querySelector("#studio-fallback").hidden = drawn;
+      nearby = installed.find(([, item]) => item.action && Math.hypot(item.x - visit.position.x, (item.y - visit.position.y) * 1.6) <= 18);
       interact.disabled = !drawn || closeup || !nearby;
       interact.textContent = nearby ? nearby[1].action : "Interact";
     }
     function walk(x, y) {
-      if (closeup || !visit) return;
-      const cutaway = Progression.cutawayRooms.has(activeRoom);
+      if (closeup) return;
+      const cutaway = Progression.cutawayRooms.has(roomId);
       y = Math.max(cutaway ? 66 : 65, Math.min(cutaway ? 88 : 90, y));
-      const inset = cutaway ? Math.max(28, 33 + (y - 74) * 2.15) : 29;
+      const inset = cutaway ? Math.max(28, 33 + (y - 74) * 2.15) : 14;
       x = Math.max(inset, Math.min(160 - inset, x));
       cancelAnimationFrame(animation);
-      const walkingRoom = activeRoom;
       const from = { ...visit.position };
+      if (x !== from.x) visit.facing = x < from.x ? "left" : "right";
       const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 :
-        Math.min(600, Math.hypot(x - from.x, y - from.y) * 14);
+        Math.min(700, Math.hypot(x - from.x, y - from.y) * 16);
       const start = performance.now();
       function step(time) {
-        if (!scene.isConnected || walkingRoom !== activeRoom) return;
+        if (!scene.isConnected) return;
         const t = duration ? Math.min(1, (time - start) / duration) : 1;
         visit.position = { x: from.x + (x - from.x) * t, y: from.y + (y - from.y) * t };
-        visit.step = t < 1 ? Math.abs(Math.sin((time - start) / 48)) : 0;
+        visit.step = t < 1 ? Math.abs(Math.sin((time - start) / 60)) : 0;
         drawRoom();
         if (t < 1) animation = requestAnimationFrame(step);
-        else roomMessage.textContent = nearby ? `Near the ${nearby[1].label.toLowerCase()}.` : "Walk up to an installed upgrade to use it.";
+        else roomMessage.textContent = nearby ? `You’re next to the ${nearby[1].label.toLowerCase()}.` :
+          installed.length ? "Walk up to your furniture to use it." : "Decorate the room with furniture from the Shop.";
       }
       animation = requestAnimationFrame(step);
     }
@@ -450,120 +458,192 @@ const StudyUI = (() => {
         walk(visit.position.x + dx, visit.position.y + dy);
       };
     });
-    scene.querySelector("canvas").onclick = event => {
+    canvas.onclick = event => {
       if (closeup) return;
       const bounds = event.currentTarget.getBoundingClientRect();
       const y = (event.clientY - bounds.top) / bounds.height * 96;
-      if (y >= 60) walk((event.clientX - bounds.left) / bounds.width * 160, y);
+      if (y >= 58) walk((event.clientX - bounds.left) / bounds.width * 160, y);
     };
     interact.onclick = () => {
       if (!nearby) return;
       const [id] = nearby;
       if (id === "lamp") {
         visit.lit = !visit.lit;
-        roomMessage.textContent = visit.lit ? "Reading lamp turned on." : "Reading lamp turned off.";
+        roomMessage.textContent = visit.lit ? "Reading lamp on. Cozy." : "Reading lamp off.";
       } else if (id === "planter") {
         visit.watered = true;
-        roomMessage.textContent = "You watered the herbs.";
+        roomMessage.textContent = "You watered the monstera.";
       } else {
-        const guide = guides[0];
         roomMessage.textContent = "The shelf holds your ";
         const notes = document.createElement("a");
-        notes.href = "#study/" + guide.id;
+        notes.href = "#study/" + guides[0].id;
         notes.textContent = "study notes";
         roomMessage.append(notes, ".");
       }
       drawRoom();
     };
-    function preview() {
-      const items = Object.fromEntries(selections.map(select => [
-        select.dataset.slot, catalog.find(c => c.id === select.value)
-      ]));
-      scene.dataset.room = items.room.id;
-      scene.dataset.background = items.background.id;
-      scene.setAttribute("aria-label", Object.values(items).map(item => item.label).join(", "));
-      const canvas = scene.querySelector("canvas");
-      const roomId = items.room.id;
-      if (activeRoom !== roomId) {
-        cancelAnimationFrame(animation);
-        activeRoom = roomId;
-        if (!roomVisits.has(roomId)) roomVisits.set(roomId, { position: { x: 80, y: 82 }, lit: false, watered: false });
-        visit = roomVisits.get(roomId);
-        shop(roomId);
-      }
-      const path = roomIllustrations[roomId];
-      if (path && !roomImages.has(roomId)) {
-        const asset = new Image();
-        roomImages.set(roomId, asset);
-        asset.src = path;
-      }
-      const asset = roomImages.get(roomId);
-      painting = { canvas, items, asset };
-      drawRoom();
-      if (asset && !asset.complete) {
-        const label = scene.getAttribute("aria-label");
-        asset.addEventListener("load", () => {
-          if (canvas.isConnected && scene.getAttribute("aria-label") === label) drawRoom();
-        }, { once: true });
-      }
-      for (const [slot, item] of Object.entries(items)) {
-        const button = app.querySelector(`[data-equip="${slot}"]`);
-        const owned = !item.price || current.owned.includes(item.id);
-        const active = equipped[slot] === item.id;
-        const locked = item.badge && !current.badges[item.badge] ? "Earn Subject Champion" :
-          item.level > player.level ? `Unlocks at Level ${item.level}` : "";
-        button.disabled = !!error || locked || active || !owned && points < item.price;
-        button.textContent = locked || (active ? "Equipped" : owned ? "Equip" :
-          points < item.price ? `Needs ${item.price - points} more credits` : `Unlock & equip · ${item.price} credits`);
-      }
-    }
-    selections.forEach(select => { select.onchange = preview; });
     app.querySelector("#avatar-zoom").onclick = event => {
       closeup = !closeup;
-      scene.dataset.closeup = String(closeup);
       event.currentTarget.setAttribute("aria-pressed", String(closeup));
       navButtons.forEach(button => { button.disabled = closeup; });
       drawRoom();
     };
     navButtons.forEach(button => { button.disabled = closeup; });
-    function previewLook(look, message) {
-      for (const select of selections) select.value = look[select.dataset.slot];
-      preview();
-      app.querySelector("#studio-status").textContent = message;
-    }
-    const lookSelect = app.querySelector("#look-select");
-    lookSelect.onchange = () => {
-      const name = lookSelect.value;
-      if (!Object.hasOwn(looks, name)) return;
-      const starter = Progression.design(Progression.fresh());
-      previewLook({ ...starter, ...looks[name] }, name + " preview. Choose any piece to mix and match.");
-    };
-    app.querySelector("#show-equipped").onclick = () => {
-      lookSelect.value = "";
-      previewLook(equipped, "Showing your equipped pieces.");
-    };
-    preview();
+    drawRoom();
     app.querySelectorAll("[data-equip]").forEach(button => {
       button.onclick = async () => {
-        button.disabled = true;
-        const slot = button.dataset.equip;
-        const id = selections.find(select => select.dataset.slot === slot).value;
+        const id = button.dataset.equip;
         try {
-          await update(data => {
-            if (!Progression.buy(data, id, now())) throw new Error("Not enough points.");
-          });
-          await profile(Object.fromEntries(selections.map(select => [select.dataset.slot, select.value])), activeTab);
-          if (location.hash === profileHash) {
-            app.querySelector("#studio-" + slot)?.focus();
-            app.querySelector("#studio-status").textContent = catalog.find(c => c.id === id).label + " equipped.";
-          }
+          await update(data => { if (!Progression.buy(data, id, now())) throw new Error("That item is not available yet."); });
+          await profile();
+          const status = app.querySelector("#studio-status");
+          if (status) status.textContent = Progression.item(id).label + " equipped.";
+          app.querySelector(`[data-equip="${id}"]`)?.focus();
         } catch (failure) {
-          button.disabled = false;
           const status = app.querySelector("#studio-status");
           if (status) status.textContent = failure.message;
         }
       };
     });
+  }
+
+  async function result(g, id) {
+    const hash = location.hash;
+    await refresh();
+    if (hash !== location.hash) return;
+    const session = current.modules[g.id]?.sessions[id];
+    if (session?.result) showResults(g, session);
+    else app.innerHTML = `${back(g)}<h1>Result unavailable</h1>`;
+  }
+
+  const shopTabs = { looks: "Looks", pets: "Pets", rooms: "Rooms", decor: "Décor", supplies: "Supplies" };
+  const shopSelection = {};
+
+  function shopEntries(tab) {
+    if (tab === "supplies") return Object.entries(Progression.powerups).map(([id, item]) => ({ id, ...item, kind: "power" }));
+    if (tab === "decor") return Object.entries(Progression.furniture).map(([id, item]) => ({ id, ...item, kind: "furniture" }));
+    const slot = { looks: "look", pets: "pet", rooms: "room" }[tab];
+    return Progression.cosmetics.filter(item => item.slot === slot && item.id !== "no-pet").map(item => ({ ...item, kind: "cosmetic" }));
+  }
+
+  function shopState(entry, tab) {
+    const credits = Progression.balance(current);
+    const player = Progression.player(current);
+    const equipped = Progression.design(current);
+    if (entry.kind === "power") {
+      const count = current.powerups?.[entry.id] || 0;
+      return { note: `Owned ×${count}`, action: credits >= entry.price ? `Buy · ${entry.price}` : `Need ${entry.price - credits} more`,
+        enabled: credits >= entry.price, price: entry.price };
+    }
+    if (entry.kind === "furniture") {
+      const room = equipped.room;
+      const installed = Object.hasOwn(current.ledger, `furniture/${room}/${entry.id}`);
+      return installed ? { note: "Installed", action: "Installed", enabled: false, owned: true } :
+        { note: `${entry.price}`, price: entry.price, action: credits >= entry.price ? `Install · ${entry.price}` : `Need ${entry.price - credits} more`,
+          enabled: credits >= entry.price };
+    }
+    const owned = current.owned.includes(entry.id);
+    if (equipped[entry.slot] === entry.id) return { note: "Equipped", action: "Equipped", enabled: false, owned: true };
+    if (owned) return { note: "Owned", action: "Equip", enabled: true, owned: true };
+    if (entry.badge && !current.badges[entry.badge]) return { note: "Locked", action: "Earn Subject Champion to unlock", enabled: false, locked: true };
+    if (entry.level && player.level < entry.level) return { note: `Level ${entry.level}`, action: `Unlocks at Level ${entry.level}`, enabled: false, locked: true };
+    if (!entry.price) return { note: "Free", action: "Equip", enabled: true };
+    return { note: `${entry.price}`, price: entry.price, action: credits >= entry.price ? `Buy & equip · ${entry.price}` : `Need ${entry.price - credits} more`,
+      enabled: credits >= entry.price };
+  }
+
+  function entryImage(entry) {
+    if (entry.kind === "power") return `art/icons/${powerIcons[entry.id]}.png`;
+    if (entry.kind === "furniture") return `art/furniture/${entry.id}.png`;
+    return thumb(entry);
+  }
+
+  async function shop(requested) {
+    const tab = Object.hasOwn(shopTabs, requested) ? requested : "looks";
+    const hash = location.hash;
+    try { await update(); }
+    catch (error) {
+      if (location.hash === hash) app.innerHTML = `<h1>Shop unavailable</h1><p role="alert">${esc(error.message)}</p>`;
+      return;
+    }
+    if (location.hash !== hash) return;
+    const entries = shopEntries(tab);
+    const equipped = Progression.design(current);
+    const selectedId = entries.some(entry => entry.id === shopSelection[tab]) ? shopSelection[tab] :
+      (entries.find(entry => entry.id === equipped[entries[0]?.slot]) || entries[0]).id;
+    const selected = entries.find(entry => entry.id === selectedId);
+    const state = shopState(selected, tab);
+    const credits = Progression.balance(current);
+    const scenic = ["looks", "pets", "rooms", "decor"].includes(tab);
+    app.innerHTML = `<section class="shop-head"><h1>Shop</h1><span class="credit-chip big">${coin(22)} ${credits}</span></section>
+      <nav class="tabs" aria-label="Shop sections">${Object.entries(shopTabs).map(([key, label]) =>
+        `<a href="#shop/${key}" ${key === tab ? 'aria-current="page"' : ""}>${label}</a>`).join("")}</nav>
+      ${tab === "decor" ? `<p class="muted">Furniture goes in your equipped room: <strong>${esc(Progression.item(equipped.room).label)}</strong>.</p>` : ""}
+      <section class="shop-preview">
+        ${scenic ? `<div class="studio-scene small"><canvas width="640" height="384" aria-hidden="true"></canvas></div>` :
+          `<div class="supply-art"><img src="${entryImage(selected)}" alt=""></div>`}
+        <div class="shop-detail">
+          <div class="eyebrow">${state.owned ? "In your collection" : state.locked ? "Locked" : "Preview"}</div>
+          <h2>${esc(selected.label)}</h2>
+          ${selected.text ? `<p>${esc(selected.text)}</p>` : ""}
+          ${selected.action ? `<p class="muted">In your room: ${esc(selected.action.toLowerCase())}.</p>` : ""}
+          <button id="shop-action" ${state.enabled ? "" : "disabled"}>${state.price && state.enabled ? coin(18) + " " : ""}${esc(state.action)}</button>
+          <p id="save-status" role="status"></p>
+        </div>
+      </section>
+      <div class="tile-grid shop-grid ${tab}">${entries.map(entry => {
+        const s = shopState(entry, tab);
+        const art = entryImage(entry);
+        return `<button type="button" class="tile ${s.locked ? "is-locked" : ""} ${s.owned ? "is-owned" : ""}" data-pick="${entry.id}" aria-pressed="${entry.id === selectedId}">
+          ${art ? `<img src="${art}" alt="" loading="lazy">` : ""}<span>${esc(entry.label)}</span>
+          <small>${s.price && !s.owned ? coin(14) + " " : ""}${esc(s.note)}</small></button>`;
+      }).join("")}</div>
+      ${tab === "supplies" ? `<p class="muted">Use supplies in Training Grounds, chapter checkpoints, and the Boss Battle. Exam Simulation is always unassisted.</p>` : ""}`;
+    if (scenic) {
+      const canvas = app.querySelector(".shop-preview canvas");
+      const design = { ...equipped };
+      if (selected.kind === "cosmetic") design[selected.slot] = selected.id;
+      const items = resolve(design);
+      const furniture = Progression.roomFurniture(current, design.room);
+      if (selected.kind === "furniture" && !furniture.some(([id]) => id === selected.id)) {
+        furniture.push(...Progression.roomFurniture({ ledger: { [`furniture/${design.room}/${selected.id}`]: {} } }, design.room));
+      }
+      const position = { x: 80, y: Progression.cutawayRooms.has(design.room) ? 84 : 86 };
+      const redraw = () => { if (canvas.isConnected) paint(canvas, items, furniture, { position }, redraw); };
+      redraw();
+    }
+    app.querySelectorAll("[data-pick]").forEach(button => {
+      button.onclick = () => {
+        shopSelection[tab] = button.dataset.pick;
+        shop(tab).then(() => app.querySelector(`[data-pick="${button.dataset.pick}"]`)?.focus());
+      };
+    });
+    app.querySelector("#shop-action").onclick = async event => {
+      event.currentTarget.disabled = true;
+      try {
+        await update(data => {
+          const ok = selected.kind === "power" ? Progression.purchasePower(data, selected.id, now()) :
+            selected.kind === "furniture" ? Progression.furnish(data, Progression.design(data).room, selected.id, now()) :
+            Progression.buy(data, selected.id, now());
+          if (!ok) throw new Error("You need more Study Credits.");
+        });
+        await shop(tab);
+        const status = document.querySelector("#save-status");
+        if (status) status.textContent = selected.kind === "power" ? `Bought ${selected.label}.` :
+          selected.kind === "furniture" ? `${selected.label} installed. Visit your room to use it.` : `${selected.label} equipped.`;
+      } catch (error) { warning(error); }
+    };
+  }
+
+  function backups() {
+    return `<section class="card lesson"><h2>Backups</h2>
+      <p>Safari and the Home Screen app keep separate progress. Export a backup to move progress or recover it later. Keep the file private.</p>
+      <div class="actions"><button id="export">Export backup</button><button id="persist" class="secondary">Keep progress on this device</button></div>
+      <p><label>Restore from backup <input id="import" type="file" accept=".json,application/json"></label></p>
+      <p id="save-status" role="status"></p></section>`;
+  }
+
+  function bindBackups() {
     app.querySelector("#export").onclick = async () => {
       try {
         await update();
@@ -579,7 +659,7 @@ const StudyUI = (() => {
       try {
         const granted = await navigator.storage?.persist?.();
         const message = document.querySelector("#save-status");
-        if (message) message.textContent = granted ? "Persistent storage granted." : "Persistent storage is unavailable. Keep a backup.";
+        if (message) message.textContent = granted ? "Progress will be kept on this device." : "The browser did not allow it. Keep a backup.";
       } catch (failure) { warning(failure); }
     };
     app.querySelector("#import").onchange = async event => {
@@ -588,29 +668,15 @@ const StudyUI = (() => {
       try {
         if (file.size > 20_000_000) throw new Error("Backup is too large.");
         const backup = Progression.validateBackup(JSON.parse(await file.text()));
-        if (!confirm("Replace this installation’s progress, points, and avatar with this backup?")) return;
+        if (!confirm("Replace this installation’s progress, credits, and avatar with this backup?")) return;
         await update(data => {
-          delete data.design;
-          delete data.powerups;
+          for (const key of Object.keys(data)) delete data[key];
           Object.assign(data, backup);
         });
-        await profile();
+        location.hash = "#profile";
       } catch (failure) { warning(failure); }
       finally { event.target.value = ""; }
     };
-  }
-  function achievementList(entries) {
-    return `<ul>${entries.map(([id, label, description]) =>
-      `<li><strong>${esc(label)}</strong> · ${current.badges[id] ? "Earned" : esc(description)}</li>`).join("")}</ul>`;
-  }
-
-  async function result(g, id) {
-    const hash = location.hash;
-    await refresh();
-    if (hash !== location.hash) return;
-    const session = current.modules[g.id]?.sessions[id];
-    if (session?.result) showResults(g, session);
-    else app.innerHTML = `${back(g)}<h1>Result unavailable</h1>`;
   }
 
   async function extraView(view, g, arg) {
@@ -621,38 +687,16 @@ const StudyUI = (() => {
       return;
     }
     if (location.hash !== hash) return;
-    if (view === "shop") {
-      const credits = Progression.balance(current);
-      app.innerHTML = `<h1>Supply Shop</h1><p class="credit-chip shop-credit">${credits} Study Credits</p>
-        <nav class="actions shop-categories" aria-label="Shop categories">
-          <a class="button" href="#shop" aria-current="page">Power-ups</a>
-          <a class="button secondary" href="#profile/wardrobe">Wardrobe</a>
-          <a class="button secondary" href="#profile/decor">Décor</a>
-          <a class="button secondary" href="#profile/pets">Pets</a>
-        </nav>
-        <p role="status" id="save-status"></p><section class="grid">${Object.entries(Progression.powerups).map(([id, item]) =>
-          `<article class="card"><h2>${item.label}</h2><p>${item.text}</p><p>Owned: ${current.powerups?.[id] || 0}</p>
-          <button data-buy="${id}" ${credits < item.price ? "disabled" : ""}>Buy · ${item.price} credits</button></article>`).join("")}</section>
-        <p>Open these supplies during eligible practice. Exam Simulation always runs without power-ups.</p>`;
-      app.querySelectorAll("[data-buy]").forEach(button => {
-        button.onclick = async () => {
-          button.disabled = true;
-          try {
-            await update(data => {
-              if (!Progression.purchasePower(data, button.dataset.buy, now())) throw new Error("You need more Study Credits.");
-            });
-            await extraView("shop");
-            if (location.hash === hash) document.querySelector("#save-status").textContent =
-              "Purchased " + Progression.powerups[button.dataset.buy].label + ".";
-          } catch (error) { button.disabled = false; warning(error); }
-        };
-      });
-      return;
-    }
     if (view === "parent") {
       const pct = (right, seen) => seen ? Math.round(right / seen * 100) + "%" : "—";
-      app.innerHTML = `<a href="#profile">‹ Player profile</a><h1>Parent Dashboard</h1>
-        <p>Activity and assessments saved on this installation.</p>${guides.map(guide => {
+      const player = Progression.player(current);
+      app.innerHTML = `<div class="eyebrow">Stats</div><h1>Progress</h1>
+        <section class="stats"><article class="card"><strong>${player.level}</strong><span>level</span></article>
+        <article class="card"><strong>${player.answered}</strong><span>answers</span></article>
+        <article class="card"><strong>${player.answered ? Math.round(100 * player.correct / player.answered) + "%" : "—"}</strong><span>accuracy</span></article>
+        <article class="card"><strong>${player.streak}</strong><span>day streak</span></article></section>
+        <h2 class="section-title">Parent view</h2>
+        <p class="muted">Activity and assessments saved on this installation.</p>${guides.map(guide => {
           const m = current.modules[guide.id];
           const results = Object.values(m.sessions).filter(s => s.result).map(s => s.result)
             .sort((a, b) => a.date.localeCompare(b.date));
@@ -674,37 +718,63 @@ const StudyUI = (() => {
             <tbody>${rows.map(row => `<tr><th scope="row">${esc(row.title)}</th>
             <td>${row.mastered}/${row.total} concepts</td><td>${pct(row.right, row.assisted)} (${row.assisted} answers)</td></tr>`).join("")}</tbody></table></div>
             ${weak ? `<p>Suggested chapter: ${esc(weak.title)}.</p>` : ""}
-            <a href="#campaign/${guide.id}">Open campaign</a></section>`;
-        }).join("")}`;
+            <a class="button secondary" href="#campaign/${guide.id}">Open campaign</a></section>`;
+        }).join("")}${backups()}`;
+      bindBackups();
       return;
     }
     const plan = chapters(g);
-    const cleared = current.modules[g.id].chapters || {};
+    const m = current.modules[g.id];
+    const cleared = m.chapters || {};
     const index = Number(arg);
     if (view === "chapter-notes" && plan[index] && (index === 0 || cleared[index - 1])) {
       const chapter = plan[index];
-      app.innerHTML = `<a href="#campaign/${g.id}">‹ Campaign</a><h1>${esc(chapter.title)}</h1>
+      app.innerHTML = `<a class="breadcrumb" href="#campaign/${g.id}">‹ Campaign</a><div class="eyebrow">Chapter ${index + 1}</div><h1>${esc(chapter.title)}</h1>
         ${chapter.notes.map(topic => {
           const s = source(g, topic.source);
           return `<article class="card lesson"><h2>${esc(topic.title)}</h2><p>${esc(topic.body)}</p>
             <ul>${topic.points.map(point => `<li>${esc(point)}</li>`).join("")}</ul>
-            <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a></article>`;
+            <a class="source" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)} ↗</a></article>`;
         }).join("") || `<p><a href="#study/${g.id}">Read the study guide</a></p>`}
-        <p>Score at least 80% unassisted to advance.</p><a class="button" href="#chapter/${g.id}/${index}">Take checkpoint</a>`;
+        <section class="card notice"><p>Score at least 80% without assists to clear the checkpoint and open the next chapter.</p>
+        <a class="button" href="#chapter/${g.id}/${index}">Take the checkpoint</a></section>`;
       return;
     }
-    const questDone = current.modules[g.id].quests?.[Progression.dayKey()];
-    app.innerHTML = `${back(g)}<h1>${esc(g.campaign ? "Constitution & Government" : g.title)}</h1>
-      <p>${Object.keys(cleared).length} of ${plan.length} chapters passed</p>
-      <div class="actions"><a class="button" href="#boss/${g.id}">Boss Battle</a>
-      <a class="button secondary" href="#adaptive/${g.id}">Training Grounds</a>
-      <a class="button secondary" href="#exam/${g.id}/60">Exam Simulation</a>
-      ${questDone ? "<span>Today’s quest is complete</span>" : `<a class="button secondary" href="#quest/${g.id}">Daily Quest</a>`}</div>
-      <h2>Chapters</h2><section class="grid">${plan.map((chapter, i) => `<article class="card">
-        <h3>${esc(chapter.title)}</h3>${cleared[i] || i === 0 || cleared[i - 1] ?
-          `<a href="#chapter-notes/${g.id}/${i}">${cleared[i] ? "Review chapter" : "Study chapter"}</a>` :
-          "<p>Pass the preceding checkpoint to unlock.</p>"}</article>`).join("")}</section>`;
+    const clearedCount = plan.filter((_, i) => cleared[i]).length;
+    const questDone = m.quests?.[Progression.dayKey()];
+    const anySeen = Object.values(m.stats).some(s => s.seen);
+    const bossOpen = clearedCount >= plan.length;
+    const currentChapter = plan.findIndex((_, i) => !cleared[i]);
+    app.innerHTML = `${back(g)}<section class="campaign-head">
+        <div class="eyebrow">Campaign</div><h1>${esc(g.campaign ? "Constitution & Government" : g.title)}</h1>
+        <p>${clearedCount} of ${plan.length} chapters cleared</p>
+        <span class="meter"><span style="width:${clearedCount / plan.length * 100}%"></span></span>
+      </section>
+      <div class="side-quests">
+        <a class="quest-card" href="#quest/${g.id}" ${questDone || !anySeen ? 'aria-disabled="true"' : ""}><img src="art/icons/coin-bag.png" alt="">
+          <span><strong>Daily Quest</strong><small>${questDone ? "Done for today. Back tomorrow." : anySeen ? `5 review questions · ${Progression.rules.quest.credits} credits` : "Unlocks after your first session"}</small></span></a>
+        <a class="quest-card" href="#adaptive/${g.id}"><img src="art/icons/focus-brew.png" alt="">
+          <span><strong>Training Grounds</strong><small>20 questions on your weak spots · 3 free 50/50s</small></span></a>
+        <a class="quest-card" href="#exam/${g.id}/60"><img src="art/icons/tomes.png" alt="">
+          <span><strong>Exam Simulation</strong><small>60 questions, no assists · readiness check</small></span></a>
+      </div>
+      <h2 class="section-title">Chapter trail</h2>
+      <ol class="trail">${plan.map((chapter, i) => {
+        const done = !!cleared[i];
+        const open = done || i === 0 || cleared[i - 1];
+        const state = done ? "cleared" : open ? "current" : "locked";
+        return `<li class="node ${state}"><span class="node-badge" aria-hidden="true">${done ? "✓" : i + 1}</span>
+          <div><h3>${esc(chapter.title)}</h3>
+          <p class="muted">${done ? "Cleared" : open ? `${new Set(chapter.questions.map(Progression.concept)).size} concepts · checkpoint: ${Math.min(6, new Set(chapter.questions.map(Progression.concept)).size)} questions, 80% to clear` : "Clear the chapter before this one to unlock."}</p>
+          ${open ? `<div class="actions"><a class="button secondary" href="#chapter-notes/${g.id}/${i}">Study notes</a>
+            <a class="button ${i === currentChapter ? "" : "secondary"}" href="#chapter/${g.id}/${i}">${done ? "Replay checkpoint" : "Take checkpoint"}</a></div>` : ""}</div></li>`;
+      }).join("")}
+        <li class="node boss ${m.boss ? "cleared" : bossOpen ? "current" : "locked"}"><span class="node-badge" aria-hidden="true">${m.boss ? "✓" : "★"}</span>
+          <div><h3>Boss Battle</h3><p class="muted">${m.boss ? "Defeated! Replay any time." : bossOpen ? `45 questions across every chapter. Score 80% to win ${Progression.rules.boss.credits} credits.` : `Clear all ${plan.length} chapters to face the boss.`}</p>
+          ${bossOpen ? `<div class="actions"><a class="button" href="#boss/${g.id}">${m.boss ? "Replay" : "Start the Boss Battle"}</a></div>` : ""}</div></li>
+      </ol>`;
+    app.querySelectorAll('[aria-disabled="true"]').forEach(link => { link.onclick = event => event.preventDefault(); });
   }
 
-  return { practice, profile, progress, refresh, result, chapters, extraView };
+  return { practice, profile, progress, refresh, result, chapters, extraView, shop };
 })();

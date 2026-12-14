@@ -3,21 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#251b40">
+  <meta name="theme-color" content="#3f2716">
   <meta name="description" content="An installable, offline-friendly home for study guides and practice exams.">
   <meta name="robots" content="noindex,nofollow,noarchive">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon.svg">
-  <link rel="stylesheet" href="styles.css?v=17">
-  <link rel="stylesheet" href="enhancements.css?v=17">
+  <link rel="preload" href="fonts/jersey-15-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=18">
+  <link rel="stylesheet" href="enhancements.css?v=18">
   <title>Study Hub</title>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="#home" aria-label="StudyHub study guides"><img class="brand-emblem" src="icons/icon.svg" width="32" height="32" alt=""> StudyHub</a>
-    <nav class="topbar-actions" aria-label="Study Hub tools">
-      <span id="header-credits" class="credit-chip" aria-label="Study Credits"><span aria-hidden="true">◉</span> <span id="credit-total">0</span></span>
+    <nav class="topbar-actions" aria-label="Player">
+      <a class="hud" href="#profile" aria-label="Your level and study room">
+        <canvas id="hud-portrait" class="portrait" width="72" height="72" aria-hidden="true"></canvas>
+        <span class="hud-meter"><span id="hud-level">LVL 1</span><span class="xp-bar" aria-hidden="true"><span id="hud-xp"></span></span></span>
+      </a>
+      <a id="header-credits" class="credit-chip" href="#shop" aria-label="Study Credits"><img src="art/icons/coin.png" alt="" width="22" height="22"> <span id="credit-total">0</span></a>
       <button id="theme-toggle" class="icon-button" type="button" aria-label="Toggle color theme">☾</button>
     </nav>
   </header>
@@ -27,15 +32,16 @@
   <main id="app" tabindex="-1"></main>
   <footer><span>Progress stays on this device.</span><button type="button" class="secondary" id="share">Share Study Hub</button><span id="offline-status">Ready online</span></footer>
   <nav class="dock" aria-label="Main navigation">
-    <a href="#profile" data-dock="room"><span aria-hidden="true">⌂</span>Room</a>
-    <a href="#home" data-dock="study"><span aria-hidden="true">▤</span>Study</a>
-    <a href="#shop" data-dock="shop"><span aria-hidden="true">◈</span>Shop</a>
-    <a href="#parent" data-dock="stats"><span aria-hidden="true">▥</span>Stats</a>
+    <a href="#profile" data-dock="room"><img src="icons/nav-room.svg" alt="" width="32" height="32">Room</a>
+    <a href="#home" data-dock="study"><img src="icons/nav-study.svg" alt="" width="32" height="32">Study</a>
+    <a href="#home" data-dock="quest" id="dock-quest"><img src="icons/nav-quest.svg" alt="" width="32" height="32">Quest</a>
+    <a href="#shop" data-dock="shop"><img src="icons/nav-shop.svg" alt="" width="32" height="32">Shop</a>
+    <a href="#parent" data-dock="stats"><img src="icons/nav-stats.svg" alt="" width="32" height="32">Stats</a>
   </nav>
-  <script src="content/guides.js?v=17"></script>
-  <script src="progression.js?v=17"></script>
-  <script src="studio-art.js?v=17"></script>
-  <script src="study-ui.js?v=17"></script>
-  <script src="app.js?v=17"></script>
+  <script src="content/guides.js?v=18"></script>
+  <script src="progression.js?v=18"></script>
+  <script src="studio-art.js?v=18"></script>
+  <script src="study-ui.js?v=18"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

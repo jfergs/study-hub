@@ -7,107 +7,185 @@ const context = { window: {} };
 vm.runInNewContext(fs.readFileSync("content/guides.js", "utf8"), context);
 const guide = context.window.STUDY_GUIDES[0];
 const identity = items => [...items];
+
+// Selection keeps one variant per concept and balances topics.
 const selected = P.select(guide.questions, 60, {}, false, identity);
 assert.equal(selected.length, 60);
 assert.equal(new Set(selected.map(P.concept)).size, 60);
 assert.equal(new Set(P.select(guide.questions, 30, {}, false, identity).map(q => q.topic)).size,
   new Set(selected.map(q => q.topic)).size);
 
+// Legacy localStorage stats migrate onto concepts.
 const first = guide.questions.find(q => q.id === "civ-01-1");
-const data = P.fresh();
 const legacy = P.migrate(JSON.stringify({ stats: {
-  "civ-01-1": { seen: 2, right: 1 },
-  "civ-01-2": { seen: 1, right: 1 },
-  unknown: { seen: 99, right: 99 }
+  "civ-01-1": { seen: 2, right: 1 }, "civ-01-2": { seen: 1, right: 1 }, unknown: { seen: 99, right: 99 }
 } }), guide.questions);
 assert.deepEqual(legacy.stats[P.concept(first)], { seen: 3, right: 2, mastered: false });
+
+// Level curve: each level needs 40 XP more than the last.
+assert.deepEqual([1, 2, 3, 4, 5, 10].map(P.levelStart), [0, 100, 240, 420, 640, 2340]);
+assert.equal(P.levelFor(99), 1);
+assert.equal(P.levelFor(100), 2);
+assert.equal(P.levelFor(2339), 9);
+
+const data = P.fresh();
 data.modules[guide.id] = legacy;
-const date = "2026-12-14T15:00:00.000Z";
-function session(id, mode) {
-  return legacy.sessions[id] = {
-    id, key: mode + "/30", mode, questions: [first], answers: {}, assists: {}, position: 0
-  };
+const day1 = "2026-12-14T15:00:00.000Z";
+let count = 0;
+function session(mode, questions = [first], extra = {}) {
+  const id = mode + "-" + count++;
+  return legacy.sessions[id] = { id, key: mode + "/" + id, mode, questions, answers: {}, assists: {}, position: 0,
+    chapterCount: 9, conceptCount: 60, ...extra };
 }
-const aided = session("a", "adaptive");
+const answerAll = (s, wrong = []) => s.questions.forEach((q, i) => { s.answers[i] = wrong.includes(i) ? (q.answer + 1) % 4 : q.answer; });
+const sessionEntry = s => data.ledger["session/" + s.id];
+
+// Assisted answers earn a little XP and no credits.
+const aided = session("adaptive");
 assert.equal(P.assist(aided, 0, identity), true);
 assert.equal(P.assist(aided, 0, identity), false);
-assert.equal(aided.assists[0].length, 2);
-assert(!aided.assists[0].includes(first.answer));
 aided.answers[0] = aided.assists[0][0];
-assert.throws(() => P.complete(data, guide.id, aided, date));
+assert.throws(() => P.complete(data, guide.id, aided, day1));
 aided.answers[0] = first.answer;
-assert.equal(P.complete(data, guide.id, aided, date).points, 0);
-assert.equal(P.complete(data, guide.id, aided, date).score, 100);
-assert.equal(legacy.history.length, 1);
+let r = P.complete(data, guide.id, aided, day1);
+assert.equal(r.score, 100);
+assert.equal(r.points, P.rules.daily.credits);
+assert.equal(r.xp, P.rules.assisted.xp + P.rules.session.xp + P.rules.daily.xp);
+assert.deepEqual(r.bonuses.map(b => b.label), ["Session complete", "First session today"]);
+assert.equal(P.complete(data, guide.id, aided, day1), r, "completing twice returns the saved result");
 
-const exam = session("b", "exam");
-assert.equal(P.assist(exam, 0, identity), false);
-exam.answers[0] = first.answer;
-assert.equal(P.complete(data, guide.id, exam, date).points, P.rules.masteryPoints);
-assert.equal(P.balance(data), P.rules.masteryPoints);
-assert.equal(P.buy(data, "owl", date), false);
-const repeated = session("c", "exam");
-repeated.answers[0] = first.answer;
-assert.equal(P.complete(data, guide.id, repeated, date).points, 0);
-const nextDay = session("d", "exam");
-nextDay.answers[0] = first.answer;
-assert.equal(P.complete(data, guide.id, nextDay, "2026-12-15T15:00:00.000Z").points, P.rules.reviewPoints);
-for (let day = 16; day <= 18; day++) {
-  const review = session("review-" + day, "exam");
-  review.answers[0] = first.answer;
-  const reward = P.complete(data, guide.id, review, `2026-12-${day}T15:00:00.000Z`).points;
-  assert.equal(reward, day < 18 ? P.rules.reviewPoints : 0);
+// First unassisted correct answer masters the concept. The daily bonus is only paid once a day.
+const exam = session("exam");
+answerAll(exam);
+r = P.complete(data, guide.id, exam, day1);
+const masteryCredits = P.rules.mastery.credits + (first.difficulty === "advanced" ? 2 : first.difficulty === "intermediate" ? 1 : 0);
+assert.equal(r.points, masteryCredits);
+assert(r.xp >= P.rules.mastery.xp + P.rules.session.xp);
+assert.deepEqual(r.bonuses.map(b => b.label), ["Session complete"]);
+assert.equal(legacy.stats[P.concept(first)].mastered, true);
+
+// Reviews earn XP every time but credits only once per concept per day, with no lifetime cap.
+const again = session("exam");
+answerAll(again);
+assert.equal(P.complete(data, guide.id, again, day1).points, 0);
+assert.equal(sessionEntry(again).xp, P.rules.review.xp + P.rules.session.xp);
+for (let day = 15; day <= 20; day++) {
+  const review = session("exam");
+  answerAll(review);
+  const result = P.complete(data, guide.id, review, `2026-12-${day}T15:00:00.000Z`);
+  assert.equal(result.points, P.rules.review.credits + P.rules.daily.credits);
 }
-const mastery = session("mastery", "exam");
-mastery.questions = selected.slice(0, 10);
-mastery.questions.forEach((question, i) => { mastery.answers[i] = question.answer; });
-assert(P.complete(data, guide.id, mastery, date).badges.includes("Ten concepts mastered"));
-const beforePurchase = P.balance(data);
-assert.equal(P.buy(data, "owl", date), true);
-assert.equal(P.buy(data, "owl", date), true);
-assert.equal(data.equipped, "owl");
-assert.equal(P.balance(data), beforePurchase - 30);
-assert.equal(P.buy(data, "cap", date), true);
-assert.equal(P.buy(data, "library", date), true);
-assert.deepEqual(P.design(data), {
-  character: "owl", accessory: "cap", room: "library",
-  hair: "natural", clothing: "plain", pet: "no-pet", background: "daylight", prop: "no-prop",
-  eyewear: "no-glasses", gear: "no-bag", expression: "calm-face", tone: "base-tone"
-});
-assert.equal(P.buy(data, "study-nook", date), true);
-assert.equal(P.buy(data, "library", date), true);
-assert.equal(P.balance(data), beforePurchase - 90);
-assert.equal(P.buy(data, "supreme-court", date), false);
-const boss = session("boss", "boss");
-assert.equal(P.purchasePower(data, "book", date), true);
-assert.equal(P.usePower(data, exam, 0, "book", guide, identity), false);
-assert.equal(P.usePower(data, boss, 0, "book", guide, identity), true);
-assert.equal(P.usePower(data, boss, 0, "book", guide, identity), false);
-boss.answers[0] = first.answer;
-assert.equal(P.complete(data, guide.id, boss, date).assisted, 1);
-const checkpoint = session("chapter", "chapter");
-checkpoint.chapter = 0;
-checkpoint.chapterCount = 1;
-checkpoint.answers[0] = first.answer;
-P.complete(data, guide.id, checkpoint, date);
-assert.equal(legacy.chapters[0], date);
+
+// Wrong answers still earn effort XP. A later unassisted correct answer redeems the miss.
+const missed = guide.questions.find(q => q.id === "civ-02-1");
+const miss = session("exam", [missed]);
+answerAll(miss, [0]);
+r = P.complete(data, guide.id, miss, "2026-12-21T15:00:00.000Z");
+assert.equal(r.correct, 0);
+assert.equal(sessionEntry(miss).xp, P.rules.effort.xp + P.rules.session.xp + P.rules.daily.xp);
+const redeem = session("exam", [missed]);
+answerAll(redeem);
+r = P.complete(data, guide.id, redeem, "2026-12-21T16:00:00.000Z");
+assert(r.badges.includes("Comeback Kid"));
+assert.equal(r.points, P.rules.mastery.credits + (missed.difficulty === "advanced" ? 2 : missed.difficulty === "intermediate" ? 1 : 0) + P.rules.redemption.credits);
+
+// Ten masteries in one session unlock the badge; one big first session lands in the low levels, not near 10.
+const fresh = P.fresh();
+fresh.modules[guide.id] = P.emptyModule();
+const big = fresh.modules[guide.id].sessions.big = { id: "big", key: "adaptive/20", mode: "adaptive",
+  questions: selected.slice(0, 20), answers: {}, assists: {}, position: 0, chapterCount: 9, conceptCount: 60 };
+answerAll(big);
+r = P.complete(fresh, guide.id, big, day1);
+assert(r.badges.includes("Ten concepts mastered"));
+assert(r.badges.includes("Unstoppable"));
+assert.equal(r.levelBefore, 1);
+assert(r.levelAfter >= 3 && r.levelAfter <= 5, "first session reaches level " + r.levelAfter);
+assert(P.balance(fresh) >= 120 && P.balance(fresh) <= 200, "first session earns " + P.balance(fresh));
+
+// Chapter checkpoints pay once, need 80% unassisted, and the campaign badge needs every chapter.
+const checkpoint = session("chapter", selected.slice(20, 25), { chapter: 0 });
+answerAll(checkpoint, [0, 1]);
+r = P.complete(data, guide.id, checkpoint, day1);
+assert(!legacy.chapters?.[0]);
+const retake = session("chapter", selected.slice(20, 25), { chapter: 0 });
+answerAll(retake, [0]);
+r = P.complete(data, guide.id, retake, day1);
+assert.equal(legacy.chapters[0], day1);
+assert(r.bonuses.some(b => b.label === "Checkpoint cleared"));
+const repeat = session("chapter", selected.slice(20, 25), { chapter: 0 });
+answerAll(repeat);
+assert(!P.complete(data, guide.id, repeat, day1).bonuses.some(b => b.label === "Checkpoint cleared"));
+assert(!data.badges[guide.id + "/campaign"]);
+const finale = session("chapter", [first], { chapter: 1, chapterCount: 2 });
+answerAll(finale);
+P.complete(data, guide.id, finale, day1);
 assert(data.badges[guide.id + "/campaign"]);
-const quest = session("quest", "quest");
-quest.day = P.dayKey(date);
-quest.answers[0] = first.answer;
-P.complete(data, guide.id, quest, date);
+
+// Boss and quest bonuses are paid once.
+const boss = session("boss", selected.slice(30, 40));
+answerAll(boss);
+r = P.complete(data, guide.id, boss, day1);
+assert(r.bonuses.some(b => b.label === "Boss defeated"));
+assert(data.badges[guide.id + "/boss"]);
+const boss2 = session("boss", selected.slice(30, 40));
+answerAll(boss2);
+assert(!P.complete(data, guide.id, boss2, day1).bonuses.some(b => b.label === "Boss defeated"));
+const quest = session("quest", [first], { day: P.dayKey(day1) });
+answerAll(quest);
+assert(P.complete(data, guide.id, quest, day1).bonuses.some(b => b.label === "Daily Quest"));
 assert.equal(legacy.quests[quest.day], true);
-assert(P.player(data).xp > 0);
-const furnished = P.fresh();
-furnished.ledger.seed = { delta: 100, date };
-assert(P.furnish(furnished, "study-nook", "lamp", date));
-assert.equal(P.balance(furnished), 75);
-assert(!P.furnish(furnished, "study-nook", "lamp", date));
-assert(!P.furnish(furnished, "library", "planter", date));
-assert.deepEqual(P.roomFurniture(P.validateBackup(JSON.parse(JSON.stringify(furnished))), "study-nook")
-  .map(([id]) => id), ["lamp"]);
-assert.equal(P.roomFurniture(furnished, "library").length, 0);
+
+// Shop: looks, pets and rooms. Level-gated and badge-gated items stay locked.
+const shopper = P.fresh();
+shopper.ledger.seed = { delta: 200, xp: 0, date: day1 };
+assert.equal(P.buy(shopper, "skater", day1), true, "starter looks are free");
+assert.equal(P.balance(shopper), 200);
+assert.equal(P.buy(shopper, "hacker", day1), true);
+assert.equal(P.balance(shopper), 100);
+assert.equal(shopper.equipped, "hacker");
+assert.equal(P.buy(shopper, "hacker", day1), true, "owned items re-equip for free");
+assert.equal(P.balance(shopper), 100);
+assert.equal(P.buy(shopper, "witchcore", day1), false, "needs level 5");
+assert.equal(P.buy(shopper, "supreme-court", day1), false, "needs Subject Champion");
+assert.equal(P.buy(shopper, "robot", day1), true);
+assert.equal(P.buy(shopper, "observatory", day1), false, "not enough credits");
+assert.deepEqual(P.design(shopper), { look: "hacker", pet: "robot", room: "study-nook" });
+shopper.ledger.xp = { delta: 0, xp: P.levelStart(5), date: day1 };
+assert.equal(P.buy(shopper, "witchcore", day1), true);
+
+// Furniture belongs to the equipped room.
+shopper.ledger.topup = { delta: 100, xp: 0, date: day1 };
+assert(P.furnish(shopper, "study-nook", "lamp", day1));
+assert(!P.furnish(shopper, "study-nook", "lamp", day1));
+assert(!P.furnish(shopper, "library", "planter", day1));
+assert.deepEqual(P.roomFurniture(shopper, "study-nook").map(([id]) => id), ["lamp"]);
+assert.equal(P.roomFurniture(shopper, "library").length, 0);
+
+// Power-ups.
+assert.equal(P.purchasePower(shopper, "book", day1), true);
+const boss3 = { id: "x", key: "boss/x", mode: "boss", questions: [first], answers: {}, assists: {}, position: 0 };
+assert.equal(P.usePower(shopper, { ...boss3, mode: "exam" }, 0, "book", guide, identity), false);
+assert.equal(P.usePower(shopper, boss3, 0, "book", guide, identity), true);
+assert.equal(P.usePower(shopper, boss3, 0, "book", guide, identity), false);
+
+// Version 1 profiles are refunded for retired avatar pieces and keep their rooms.
+const v1 = { version: 1, modules: {}, badges: {}, equipped: "owl",
+  owned: ["starter", "owl", "cap", "library", "study-nook", "no-accessory"],
+  design: { character: "owl", accessory: "cap", room: "library" },
+  ledger: { earned: { delta: 100, date: day1 }, "cosmetic/owl": { delta: -30, date: day1 },
+    "cosmetic/cap": { delta: -20, date: day1 }, "cosmetic/library": { delta: -40, date: day1 } } };
+const restored = P.validateBackup(JSON.parse(JSON.stringify(v1)));
+assert.equal(restored.version, 2);
+assert.equal(P.balance(restored), 100 - 40);
+assert.deepEqual(P.design(restored), { look: "light-academia", pet: "no-pet", room: "library" });
+assert.equal(P.player(restored).xp, 500, "refunds give no XP");
+const upgraded = P.upgrade(JSON.parse(JSON.stringify(v1)));
+assert.equal(P.upgrade(upgraded), upgraded, "upgrading twice is a no-op");
+
+// Backups round-trip and reject tampering.
 assert.deepEqual(P.validateBackup(JSON.parse(JSON.stringify(data))), JSON.parse(JSON.stringify(data)));
-assert.throws(() => P.validateBackup({ ...data, equipped: "unowned" }));
+assert.deepEqual(P.validateBackup(JSON.parse(JSON.stringify(shopper))), JSON.parse(JSON.stringify(shopper)));
+assert.throws(() => P.validateBackup({ ...shopper, equipped: "goth" }));
+assert.throws(() => P.validateBackup({ ...shopper, design: { look: "hacker", pet: "owl", room: "study-nook" } }));
 assert.throws(() => P.validateBackup({ ...data, modules: { invalid: {} } }));
-console.log("Progression checks passed: selection, migration, assists, scoring, reward caps, and backup validation.");
+console.log("Progression checks passed: levels, rewards, bonuses, shop, furniture, v1 upgrade, and backup validation.");

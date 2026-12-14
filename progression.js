@@ -1,68 +1,64 @@
 /* Shared Study Hub session and progression rules. */
 const Progression = (() => {
+  const look = (id, label, price, extra = {}) => ({ id, slot: "look", label, price, ...extra });
   const cosmetics = [
-    { id: "starter", label: "Starter star", symbol: "✦", price: 0 },
-    { id: "owl", label: "Study owl", symbol: "🦉", price: 30 },
-    { id: "rocket", label: "Rocket", symbol: "🚀", price: 100 },
-    { id: "crown", label: "Crown character", symbol: "👑", price: 200 },
-    { id: "no-accessory", slot: "accessory", label: "No accessory", symbol: "", price: 0 },
-    { id: "cap", slot: "accessory", label: "Graduation cap", symbol: "🎓", price: 20 },
-    { id: "sparkles", slot: "accessory", label: "Sparkles", symbol: "✨", price: 45 },
-    { id: "study-nook", slot: "room", label: "Sunny study nook", symbol: "🪴", price: 0 },
-    { id: "library", slot: "room", label: "Library", symbol: "📚", price: 40 },
-    { id: "secret-library", slot: "room", label: "Secret Library", price: 90 },
-    { id: "observatory", slot: "room", label: "Observatory", symbol: "🔭", price: 80 },
-    { id: "cyber-studio", slot: "room", label: "Cyberpunk Studio", price: 85 },
-    { id: "pastel-nook", slot: "room", label: "Kawaii Pastel Nook", price: 65 },
-    { id: "supreme-court", slot: "room", label: "Supreme Court", symbol: "⚖️", price: 0, badge: "us-civics-federalism/champion" },
-    { id: "plain", slot: "clothing", label: "Classic outfit", symbol: "", price: 0 },
-    { id: "artist", slot: "clothing", label: "Artist overalls", symbol: "🎨", price: 45 },
-    { id: "goth", slot: "clothing", label: "Goth velvet jacket", price: 45 },
-    { id: "cyber", slot: "clothing", label: "Cyberpunk utility jacket", price: 45 },
-    { id: "preppy", slot: "clothing", label: "Preppy school cardigan", price: 45 },
-    { id: "equestrian", slot: "clothing", label: "Equestrian riding jacket", price: 45 },
-    { id: "farmer", slot: "clothing", label: "Farmer field overalls", price: 45 },
-    { id: "tweed", slot: "clothing", label: "Dark academia tweed", price: 40 },
-    { id: "pastel", slot: "clothing", label: "Pastel bunny hoodie", price: 35 },
-    { id: "scholar-robe", slot: "clothing", label: "Scholar’s midnight robe", price: 0, level: 10 },
-    { id: "hacker-visor", slot: "accessory", label: "Hacker visor", price: 30 },
-    { id: "scholar-hood", slot: "accessory", label: "Scholar’s gem hood", price: 0, level: 10 },
-    { id: "no-prop", slot: "prop", label: "No handheld", price: 0 },
-    { id: "scholar-book", slot: "prop", label: "Scholar’s floating book", price: 0, level: 10 },
-    { id: "cocoa", slot: "prop", label: "Mug of cocoa", price: 15 },
-    { id: "no-glasses", slot: "eyewear", label: "No eyewear", price: 0 },
-    { id: "round-glasses", slot: "eyewear", label: "Round reading glasses", price: 20 },
-    { id: "no-bag", slot: "gear", label: "No bag", price: 0 },
-    { id: "satchel", slot: "gear", label: "Leather book satchel", price: 25 },
-    { id: "calm-face", slot: "expression", label: "Calm", price: 0 },
-    { id: "smile-face", slot: "expression", label: "Bright smile", price: 0 },
-    { id: "straw-hat", slot: "accessory", label: "Woven sunhat", price: 25 },
-    { id: "natural", slot: "hair", label: "Classic hairstyle", symbol: "", price: 0 },
-    { id: "rainbow", slot: "hair", label: "Rainbow fringe", symbol: "🌈", price: 25 },
-    { id: "coils", slot: "hair", label: "Rounded coils", price: 0 },
-    { id: "braids", slot: "hair", label: "Chestnut twin braids", price: 25 },
-    { id: "mint-sweep", slot: "hair", label: "Mint cyber sweep", price: 25 },
-    { id: "base-tone", slot: "tone", label: "Character default", price: 0 },
-    { id: "fair-tone", slot: "tone", label: "Fair", price: 0 },
-    { id: "peach-tone", slot: "tone", label: "Peach", price: 0 },
-    { id: "golden-tone", slot: "tone", label: "Golden", price: 0 },
-    { id: "warm-brown-tone", slot: "tone", label: "Warm brown", price: 0 },
-    { id: "deep-brown-tone", slot: "tone", label: "Deep brown", price: 0 },
-    { id: "no-pet", slot: "pet", label: "No pet", symbol: "", price: 0 },
-    { id: "shadow-cat", slot: "pet", label: "Shadow cat", symbol: "🐈‍⬛", price: 70 },
-    { id: "calico", slot: "pet", label: "Calico study cat", price: 55 },
-    { id: "daylight", slot: "background", label: "Daylight", symbol: "", price: 0 },
-    { id: "stars", slot: "background", label: "Starry sky", symbol: "🌌", price: 35 }
+    look("light-academia", "Light Academia", 0), look("skater", "Skater", 0),
+    look("varsity", "Varsity", 0), look("farmer", "Farmer", 0),
+    look("artist", "Artist", 60), look("gamer", "Gamer", 60), look("surfer", "Surfer", 60),
+    look("explorer", "Explorer", 60), look("vintage", "Vintage", 60), look("minimalist", "Minimalist", 60),
+    look("dark-academia", "Dark Academia", 80), look("equestrian", "Equestrian", 80), look("kawaii", "Kawaii", 80),
+    look("punk", "Punk", 80), look("goth", "Goth", 80), look("y2k", "Y2K Pop", 80),
+    look("hacker", "Hacker", 100),
+    look("witchcore", "Witchcore", 0, { level: 5 }), look("solarpunk", "Solarpunk", 0, { level: 8 }),
+    look("regency", "Regency Scholar", 0, { level: 12 }),
+    { id: "no-pet", slot: "pet", label: "No pet", price: 0 },
+    { id: "duck", slot: "pet", label: "Study duck", price: 40 },
+    { id: "calico", slot: "pet", label: "Calico study cat", price: 50 },
+    { id: "owl", slot: "pet", label: "Night owl", price: 70 },
+    { id: "robot", slot: "pet", label: "Helper bot", price: 90 },
+    { id: "study-nook", slot: "room", label: "Cottagecore Nook", price: 0 },
+    { id: "library", slot: "room", label: "Library", price: 50 },
+    { id: "pastel-nook", slot: "room", label: "Kawaii Pastel Nook", price: 60 },
+    { id: "secret-library", slot: "room", label: "Dark Academia Study", price: 80 },
+    { id: "cyber-studio", slot: "room", label: "Cyberpunk Studio", price: 80 },
+    { id: "observatory", slot: "room", label: "Observatory", price: 90 },
+    { id: "supreme-court", slot: "room", label: "Supreme Court", price: 0, badge: "us-civics-federalism/champion" }
   ];
-  const rules = { version: 1, masteryPoints: 10, reviewPoints: 2, reviewLimit: 3 };
-  const defaults = { character: "starter", accessory: "no-accessory", room: "study-nook",
-    clothing: "plain", hair: "natural", pet: "no-pet", background: "daylight", prop: "no-prop",
-    eyewear: "no-glasses", gear: "no-bag", expression: "calm-face", tone: "base-tone" };
-  const fresh = () => ({ version: 1, modules: {}, ledger: {}, owned: Object.values(defaults), equipped: "starter", badges: {} });
-  const design = data => ({ ...defaults, character: data.equipped, ...data.design });
+  // Version 1 avatar pieces. Purchases are refunded once when a profile is upgraded.
+  const retired = { owl: 30, rocket: 100, crown: 200, cap: 20, sparkles: 45, artist: 45, goth: 45, cyber: 45,
+    preppy: 45, equestrian: 45, farmer: 45, tweed: 40, pastel: 35, "hacker-visor": 30, cocoa: 15,
+    "round-glasses": 20, satchel: 25, "straw-hat": 25, rainbow: 25, braids: 25, "mint-sweep": 25,
+    "shadow-cat": 70, calico: 55, stars: 35 };
+  const rules = { version: 2, mastery: { credits: 6, xp: 20 }, review: { credits: 1, xp: 6 },
+    assisted: { xp: 3 }, effort: { xp: 2 }, redemption: { credits: 3, xp: 10 }, session: { xp: 15 },
+    daily: { credits: 5, xp: 20 }, quest: { credits: 15, xp: 40 }, chapter: { credits: 20, xp: 60 },
+    boss: { credits: 60, xp: 150 }, pass: .8 };
+  const defaults = { look: "light-academia", pet: "no-pet", room: "study-nook" };
+  const fresh = () => ({ version: 2, modules: {}, ledger: {}, owned: Object.values(defaults), equipped: defaults.look, badges: {} });
+  const item = id => cosmetics.find(entry => entry.id === id);
+  const design = data => {
+    const saved = { ...defaults, ...data.design };
+    for (const slot of Object.keys(defaults)) if (item(saved[slot])?.slot !== slot) saved[slot] = defaults[slot];
+    return { look: saved.look, pet: saved.pet, room: saved.room };
+  };
   const emptyModule = () => ({ history: [], stats: {}, sessions: {}, active: {} });
   const concept = q => q.conceptId || q.id;
   const balance = data => Object.values(data.ledger).reduce((sum, event) => sum + event.delta, 0);
+  function upgrade(data, date = new Date().toISOString()) {
+    if (data.version === 2) return data;
+    if (data.version !== 1) throw new Error("This progress was saved by an unknown Study Hub version.");
+    for (const [id, price] of Object.entries(retired)) {
+      const spent = data.ledger["cosmetic/" + id];
+      if (spent && !data.ledger["refund/" + id]) data.ledger["refund/" + id] = { delta: -spent.delta || price, xp: 0, date, rulesVersion: 2 };
+    }
+    const rooms = (data.owned || []).filter(id => item(id)?.slot === "room");
+    const room = item(data.design?.room)?.slot === "room" ? data.design.room : defaults.room;
+    data.owned = [...new Set([...Object.values(defaults), ...rooms])];
+    data.design = { ...defaults, room: data.owned.includes(room) ? room : defaults.room };
+    data.equipped = defaults.look;
+    data.version = 2;
+    return data;
+  }
   const powerups = {
     fifty: { label: "50/50", price: 12, text: "Remove two incorrect choices." },
     hint: { label: "Oracle", price: 8, text: "Reveal a study hint." },
@@ -72,34 +68,45 @@ const Progression = (() => {
   };
   const modes = ["exam", "adaptive", "boss", "chapter", "quest"];
   const furniture = {
-    lamp: { label: "Reading lamp", price: 25, x: 28, y: 83, action: "Toggle lamp" },
-    shelf: { label: "Study shelf", price: 45, x: 130, y: 82, action: "Open study notes" },
-    planter: { label: "Herb planter", price: 20, x: 128, y: 67, action: "Water herbs" }
+    rug: { label: "Patchwork rug", price: 30, floor: true },
+    lamp: { label: "Reading lamp", price: 25, action: "Toggle lamp" },
+    planter: { label: "Monstera planter", price: 20, action: "Water the plant" },
+    shelf: { label: "Study shelf", price: 45, action: "Open study notes" }
   };
   function furnish(data, room, id, date) {
-    if (!cosmetics.some(item => item.id === room && item.slot === "room") ||
-        design(data).room !== room || !Object.hasOwn(furniture, id)) return false;
+    if (item(room)?.slot !== "room" || design(data).room !== room || !Object.hasOwn(furniture, id)) return false;
     const key = `furniture/${room}/${id}`;
     if (data.ledger[key] || balance(data) < furniture[id].price) return false;
-    data.ledger[key] = { delta: -furniture[id].price, date, rulesVersion: rules.version };
+    data.ledger[key] = { delta: -furniture[id].price, xp: 0, date, rulesVersion: rules.version };
     return true;
   }
   const cutawayRooms = new Set(["study-nook", "secret-library", "cyber-studio", "pastel-nook"]);
-  const cutawayAnchors = { lamp: [53, 77], shelf: [109, 75], planter: [65, 64] };
+  // Floor anchors on the shared 160 × 96 grid: x, y (feet), height in grid units.
+  const anchors = {
+    cutaway: { rug: [80, 80, 13], lamp: [23, 72, 25], planter: [137, 73, 21], shelf: [97, 64, 24] },
+    flat: { rug: [80, 85, 14], lamp: [9, 84, 34], planter: [151, 86, 28], shelf: [124, 68, 32] }
+  };
   const roomFurniture = (data, room) => Object.entries(furniture)
     .filter(([id]) => Object.hasOwn(data.ledger, `furniture/${room}/${id}`))
-    .map(([id, item]) => {
-      if (!cutawayRooms.has(room)) return [id, item];
-      const [x, y] = cutawayAnchors[id];
-      return [id, { ...item, x, y }];
+    .map(([id, entry]) => {
+      const [x, y, h] = anchors[cutawayRooms.has(room) ? "cutaway" : "flat"][id];
+      return [id, { ...entry, x, y, h }];
     });
   const dayKey = (date = new Date()) => {
     const d = new Date(date);
     return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
   };
+  // Each level needs 40 XP more than the one before: 100, 140, 180, ...
+  const levelStart = level => 100 * (level - 1) + 20 * (level - 1) * (level - 2);
+  function levelFor(xp) {
+    let level = 1;
+    while (levelStart(level + 1) <= xp) level++;
+    return level;
+  }
+  const xpOf = data => Object.values(data.ledger).reduce((sum, event) => sum + (event.xp ?? Math.max(0, event.delta) * 5), 0);
   function player(data) {
-    const xp = Object.values(data.ledger).reduce((sum, event) => sum + (event.xp ?? Math.max(0, event.delta) * 5), 0);
-    const level = Math.floor(xp / 150) + 1;
+    const xp = xpOf(data);
+    const level = levelFor(xp);
     const stats = Object.values(data.modules).flatMap(m => Object.values(m.stats));
     const days = new Set(Object.values(data.modules).flatMap(m => Object.values(m.sessions)
       .filter(s => s.result).map(s => dayKey(s.result.date))));
@@ -107,7 +114,8 @@ const Progression = (() => {
     if (!days.has(dayKey(date))) date.setDate(date.getDate() - 1);
     let streak = 0;
     while (days.has(dayKey(date))) { streak++; date.setDate(date.getDate() - 1); }
-    return { xp, level, title: level >= 10 ? "Scholar" : level >= 4 ? "Knowledge Explorer" : "Apprentice",
+    return { xp, level, into: xp - levelStart(level), needed: levelStart(level + 1) - levelStart(level),
+      title: level >= 10 ? "Scholar" : level >= 4 ? "Knowledge Explorer" : "Apprentice",
       answered: stats.reduce((sum, s) => sum + s.seen, 0), correct: stats.reduce((sum, s) => sum + s.right, 0), streak };
   }
 
@@ -115,7 +123,7 @@ const Progression = (() => {
     if (!Object.hasOwn(powerups, id) || balance(data) < powerups[id].price) return false;
     const inventory = data.powerups ||= {};
     inventory[id] = (inventory[id] || 0) + 1;
-    data.ledger["power/" + Object.keys(data.ledger).length] = { delta: -powerups[id].price, date };
+    data.ledger["power/" + Object.keys(data.ledger).length] = { delta: -powerups[id].price, xp: 0, date };
     return true;
   }
 
@@ -210,9 +218,12 @@ const Progression = (() => {
     if (!session.questions.length || !session.questions.every((q, i) => Number.isInteger(session.answers[i]) &&
         session.answers[i] >= 0 && session.answers[i] < q.options.length &&
         !session.assists[i]?.includes(session.answers[i]))) throw new Error("Answer every question before submitting.");
-    let correct = 0;
-    let points = 0;
-    let assisted = 0;
+    const levelBefore = levelFor(xpOf(data));
+    const today = dayKey(date);
+    const firstToday = !Object.values(data.modules).some(m => Object.values(m.sessions)
+      .some(s => s.result && dayKey(s.result.date) === today));
+    let correct = 0, assisted = 0, points = 0, xp = 0, sessionCredits = 0, sessionXp = 0;
+    const bonuses = [];
     session.questions.forEach((q, index) => {
       const key = concept(q);
       const s = module.stats[key] ||= { seen: 0, right: 0, mastered: false };
@@ -229,20 +240,54 @@ const Progression = (() => {
       const bucket = helped ? "assisted" : "independent";
       (s[bucket] ||= { seen: 0, right: 0 }).seen++;
       s[bucket].right += Number(ok);
-      if (!ok || helped) return;
-      const first = !s.mastered;
-      s.mastered = true;
-      if (!first && !redeemed && ((s.reviews || 0) >= rules.reviewLimit || s.rewardDay === dayKey(date))) return;
-      if (!first) s.reviews = (s.reviews || 0) + 1;
-      s.rewardDay = dayKey(date);
+      if (!ok) { sessionXp += rules.effort.xp; return; }
+      if (helped) { sessionXp += rules.assisted.xp; return; }
       if (redeemed) s.redeemed = true;
-      const difficulty = q.difficulty === "advanced" ? 3 : q.difficulty === "intermediate" ? 2 : 0;
-      const delta = (first ? rules.masteryPoints + difficulty : rules.reviewPoints) + (redeemed ? 3 : 0);
-      const id = JSON.stringify([moduleId, first ? "mastery" : session.id, key]);
-      if (data.ledger[id]) return;
-      data.ledger[id] = { delta, xp: delta * 5, moduleId, conceptId: key, sessionId: session.id, date, rulesVersion: rules.version };
-      points += delta;
+      const bonus = redeemed ? rules.redemption : { credits: 0, xp: 0 };
+      const id = JSON.stringify([moduleId, "mastery", key]);
+      if (!s.mastered && !data.ledger[id]) {
+        s.mastered = true;
+        s.rewardDay = today;
+        const difficulty = q.difficulty === "advanced" ? 2 : q.difficulty === "intermediate" ? 1 : 0;
+        const delta = rules.mastery.credits + difficulty + bonus.credits;
+        const earned = rules.mastery.xp + difficulty * 5 + bonus.xp;
+        data.ledger[id] = { delta, xp: earned, moduleId, conceptId: key, sessionId: session.id, date, rulesVersion: rules.version };
+        points += delta;
+        xp += earned;
+        return;
+      }
+      s.mastered = true;
+      sessionXp += rules.review.xp + bonus.xp;
+      sessionCredits += bonus.credits;
+      if (s.rewardDay !== today) {
+        s.rewardDay = today;
+        sessionCredits += rules.review.credits;
+      }
     });
+    const award = (label, reward) => {
+      sessionCredits += reward.credits || 0;
+      sessionXp += reward.xp;
+      bonuses.push({ label, credits: reward.credits || 0, xp: reward.xp });
+    };
+    award("Session complete", rules.session);
+    if (firstToday) award("First session today", rules.daily);
+    const passed = correct / session.questions.length >= rules.pass;
+    if (session.mode === "quest" && !module.quests?.[session.day]) {
+      (module.quests ||= {})[session.day] = true;
+      award("Daily Quest", rules.quest);
+    }
+    if (session.mode === "chapter" && assisted === 0 && passed) {
+      const chapters = module.chapters ||= {};
+      if (!chapters[session.chapter]) award("Checkpoint cleared", rules.chapter);
+      chapters[session.chapter] ||= date;
+    }
+    if (session.mode === "boss" && passed && !module.boss) {
+      module.boss = date;
+      award("Boss defeated", rules.boss);
+    }
+    data.ledger["session/" + session.id] = { delta: sessionCredits, xp: sessionXp, moduleId, sessionId: session.id, date, rulesVersion: rules.version };
+    points += sessionCredits;
+    xp += sessionXp;
     const badges = [];
     const unlock = (id, label, condition) => {
       if (!condition || data.badges[id]) return;
@@ -260,37 +305,35 @@ const Progression = (() => {
       return run >= 10;
     });
     unlock("unstoppable", "Unstoppable", streak);
-    if (session.mode === "chapter" && assisted === 0 && correct / session.questions.length >= .8) {
-      (module.chapters ||= {})[session.chapter] = date;
-      unlock(moduleId + "/campaign", "Campaign Graduate", Object.keys(module.chapters).length >= session.chapterCount);
-    }
-    if (session.mode === "quest") (module.quests ||= {})[session.day] = true;
+    unlock(moduleId + "/campaign", "Campaign Graduate", Object.keys(module.chapters || {}).length >= session.chapterCount);
+    unlock(moduleId + "/boss", "Boss Slayer", !!module.boss);
     if (session.conceptCount) unlock(moduleId + "/champion", "Subject Champion",
       Object.values(module.stats).filter(s => s.mastered).length >= session.conceptCount);
     const size = session.questions.length;
-    session.result = { date, size, correct, score: Math.round(correct / size * 100), mode: session.mode, assisted, points, badges };
+    session.result = { date, size, correct, score: Math.round(correct / size * 100), mode: session.mode, assisted,
+      points, xp, levelBefore, levelAfter: levelFor(xpOf(data)), bonuses, badges };
     module.history = [...module.history, session.result].slice(-25);
     delete module.active[session.key];
     return session.result;
   }
 
   function buy(data, id, date) {
-    const item = cosmetics.find(entry => entry.id === id);
-    if (!item || item.badge && !data.badges[item.badge] || item.level && player(data).level < item.level) return false;
+    const entry = item(id);
+    if (!entry || entry.badge && !data.badges[entry.badge] || entry.level && player(data).level < entry.level) return false;
     if (!data.owned.includes(id)) {
-      if (balance(data) < item.price) return false;
-      if (item.price) data.ledger["cosmetic/" + id] = { delta: -item.price, date, rulesVersion: rules.version };
+      if (balance(data) < entry.price) return false;
+      if (entry.price) data.ledger["item/" + id] = { delta: -entry.price, xp: 0, date, rulesVersion: rules.version };
       data.owned.push(id);
     }
-    if (item.slot) data.design = { ...design(data), [item.slot]: id };
-    else {
-      data.equipped = id;
-      data.design = { ...design(data), character: id };
-    }
+    data.design = { ...design(data), [entry.slot]: id };
+    if (entry.slot === "look") data.equipped = id;
     return true;
   }
 
   function validateBackup(data) {
+    if (data && typeof data === "object" && data.version === 1) {
+      try { data = upgrade(structuredClone(data)); } catch { throw new Error("This is not a valid Study Hub backup."); }
+    }
     const record = value => value && typeof value === "object" && !Array.isArray(value) &&
       Object.keys(value).every(key => !["__proto__", "constructor", "prototype"].includes(key));
     const values = (value, check) => record(value) && Object.values(value).every(check);
@@ -318,25 +361,24 @@ const Progression = (() => {
       record(m.active) && Object.entries(m.active).every(([key, id]) => typeof id === "string" &&
         Object.hasOwn(m.sessions, id) && m.sessions[id].key === key && !m.sessions[id].result);
     const known = id => cosmetics.some(item => item.id === id);
-    if (!record(data) || data.version !== 1 || !values(data.modules, module) ||
+    if (!record(data) || data.version !== 2 || !values(data.modules, module) ||
         !values(data.ledger, e => record(e) && Number.isSafeInteger(e.delta) && (e.xp === undefined || integer(e.xp))) || !integer(balance(data)) ||
         !values(data.badges, b => record(b) && typeof b.label === "string") ||
-        !strings(data.owned) || !data.owned.every(known) || !data.owned.includes("starter") ||
-        !data.owned.includes(data.equipped) || data.powerups !== undefined &&
+        !strings(data.owned) || !data.owned.every(known) || !data.owned.includes(defaults.look) ||
+        !data.owned.includes(data.equipped) || item(data.equipped).slot !== "look" || data.powerups !== undefined &&
         (!record(data.powerups) || Object.entries(data.powerups).some(([id, count]) =>
           !Object.hasOwn(powerups, id) || !integer(count)))) throw new Error("This is not a valid Study Hub backup.");
     if (data.design !== undefined && (!record(data.design) || Object.entries(data.design).some(([slot, id]) => {
-      const item = cosmetics.find(entry => entry.id === id);
-      return !item || (item.slot || "character") !== slot ||
-        (slot === "character" && id !== data.equipped) ||
-        ((item.price > 0 || item.level) && !data.owned.includes(id));
+      const entry = item(id);
+      return !entry || entry.slot !== slot || (slot === "look" && id !== data.equipped) ||
+        ((entry.price > 0 || entry.level || entry.badge) && !data.owned.includes(id));
     }))) throw new Error("This backup contains an invalid avatar or room.");
-    return { version: 1, modules: data.modules, ledger: data.ledger, owned: data.owned, equipped: data.equipped,
+    return { version: 2, modules: data.modules, ledger: data.ledger, owned: data.owned, equipped: data.equipped,
       badges: data.badges, ...(data.design ? { design: data.design } : {}),
       ...(data.powerups ? { powerups: data.powerups } : {}) };
   }
 
-  return { fresh, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, design, furniture, furnish, roomFurniture, cutawayRooms,
-    rules, validateBackup, powerups, purchasePower, usePower, player, dayKey, modes };
+  return { fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, furniture,
+    furnish, roomFurniture, cutawayRooms, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;
