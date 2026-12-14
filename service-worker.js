@@ -1,6 +1,6 @@
-const CACHE = "study-hub-v16";
-const CORE = ["./", "./index.html", "./styles.css", "./enhancements.css", "./app.js",
-  "./progression.js", "./studio-art.js", "./study-ui.js", "./content/guides.js", "./manifest.webmanifest",
+const CACHE = "study-hub-v17";
+const CORE = ["./", "./index.html", "./styles.css?v=17", "./enhancements.css?v=17", "./app.js?v=17",
+  "./progression.js?v=17", "./studio-art.js?v=17", "./study-ui.js?v=17", "./content/guides.js?v=17", "./manifest.webmanifest",
   "./icons/icon.svg"];
 const ART = ["./art/dark-academia-cutaway.png", "./art/cottagecore-cutaway.png",
   "./art/cyberpunk-cutaway.png", "./art/kawaii-pastel-cutaway.png",
