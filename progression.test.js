@@ -149,7 +149,15 @@ assert.equal(P.buy(shopper, "witchcore", day1), false, "needs level 5");
 assert.equal(P.buy(shopper, "supreme-court", day1), false, "needs Subject Champion");
 assert.equal(P.buy(shopper, "robot", day1), true);
 assert.equal(P.buy(shopper, "observatory", day1), false, "not enough credits");
-assert.deepEqual(P.design(shopper), { look: "hacker", pet: "robot", room: "study-nook" });
+assert.deepEqual(P.design(shopper), { look: "hacker", variant: "f", pet: "robot", room: "study-nook" });
+assert.equal(P.setVariant(shopper, "nb"), true);
+assert.equal(P.setVariant(shopper, "x"), false);
+assert.equal(P.buy(shopper, "skater", day1), true);
+assert.deepEqual(P.design(shopper), { look: "skater", variant: "nb", pet: "robot", room: "study-nook" }, "presentation carries across looks");
+assert.equal(P.buy(shopper, "hacker", day1), true);
+for (const look of P.cosmetics.filter(item => item.slot === "look")) for (const v of Object.keys(P.variants)) {
+  assert(fs.existsSync(`art/looks/${look.id}-${v}.png`), `missing art for ${look.id}-${v}`);
+}
 shopper.ledger.xp = { delta: 0, xp: P.levelStart(5), date: day1 };
 assert.equal(P.buy(shopper, "witchcore", day1), true);
 
@@ -177,7 +185,7 @@ const v1 = { version: 1, modules: {}, badges: {}, equipped: "owl",
 const restored = P.validateBackup(JSON.parse(JSON.stringify(v1)));
 assert.equal(restored.version, 2);
 assert.equal(P.balance(restored), 100 - 40);
-assert.deepEqual(P.design(restored), { look: "light-academia", pet: "no-pet", room: "library" });
+assert.deepEqual(P.design(restored), { look: "light-academia", variant: "f", pet: "no-pet", room: "library" });
 assert.equal(P.player(restored).xp, 500, "refunds give no XP");
 const upgraded = P.upgrade(JSON.parse(JSON.stringify(v1)));
 assert.equal(P.upgrade(upgraded), upgraded, "upgrading twice is a no-op");
@@ -187,5 +195,6 @@ assert.deepEqual(P.validateBackup(JSON.parse(JSON.stringify(data))), JSON.parse(
 assert.deepEqual(P.validateBackup(JSON.parse(JSON.stringify(shopper))), JSON.parse(JSON.stringify(shopper)));
 assert.throws(() => P.validateBackup({ ...shopper, equipped: "goth" }));
 assert.throws(() => P.validateBackup({ ...shopper, design: { look: "hacker", pet: "owl", room: "study-nook" } }));
+assert.throws(() => P.validateBackup({ ...shopper, design: { ...shopper.design, variant: "other" } }));
 assert.throws(() => P.validateBackup({ ...data, modules: { invalid: {} } }));
 console.log("Progression checks passed: levels, rewards, bonuses, shop, furniture, v1 upgrade, and backup validation.");

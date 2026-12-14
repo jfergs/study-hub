@@ -302,3 +302,11 @@ fieldset { min-width: 0; }
   .player-stats { grid-column: 1 / -1; display: flex; justify-content: space-between; }
   .dpad { grid-template-columns: repeat(4, minmax(0, 1fr)); flex: 1 1 100%; }
 }
+
+/* Presentation picker */
+.variant-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; max-width: 420px; }
+.variant-picker .tile { min-height: 132px; }
+.variant-picker .tile > img { height: 92px; }
+.shop-detail .variant-picker { margin: .4rem 0 .2rem; }
+.shop-detail .variant-picker .tile { min-height: 104px; padding: .35rem .2rem; }
+.shop-detail .variant-picker .tile > img { height: 64px; }

@@ -20,7 +20,7 @@ const StudioArt = (() => {
     const sprites = visit.sprites || new Map();
     const cutaway = !!visit.cutaway;
     const position = visit.position || { x: 80, y: 82 };
-    const lookImage = sprites.get("look/" + items.look.id);
+    const lookImage = sprites.get("look/" + items.look.id + "-" + (items.variant || "f"));
     if (!ready(lookImage)) return false;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);

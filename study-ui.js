@@ -13,7 +13,8 @@ const StudyUI = (() => {
     const [kind, id] = key.split("/");
     return kind === "look" ? `art/looks/${id}.png` : kind === "pet" ? `art/pets/${id}.png` : `art/furniture/${id}.png`;
   };
-  const thumb = entry => entry.slot === "look" ? spritePath("look/" + entry.id) :
+  const lookKey = (id, variant) => "look/" + id + "-" + variant;
+  const thumb = entry => entry.slot === "look" ? spritePath(lookKey(entry.id, Progression.design(current).variant)) :
     entry.slot === "pet" ? (entry.id === "no-pet" ? "" : spritePath("pet/" + entry.id)) : roomIllustrations[entry.id];
   const images = new Map();
   function image(path, onload) {
@@ -90,7 +91,8 @@ const StudyUI = (() => {
     document.querySelector("#hud-level").textContent = "LVL " + player.level;
     document.querySelector("#hud-xp").style.width = Math.round(player.into / player.needed * 100) + "%";
     const canvas = document.querySelector("#hud-portrait");
-    const look = image(spritePath("look/" + Progression.design(current).look), () => StudioArt.portrait(canvas, look));
+    const equipped = Progression.design(current);
+    const look = image(spritePath(lookKey(equipped.look, equipped.variant)), () => StudioArt.portrait(canvas, look));
     StudioArt.portrait(canvas, look);
   }
 
@@ -318,7 +320,7 @@ const StudyUI = (() => {
   }
 
   function sprites(items, furniture, redraw) {
-    const keys = ["look/" + items.look.id];
+    const keys = [lookKey(items.look.id, items.variant)];
     if (items.pet.id !== "no-pet") keys.push("pet/" + items.pet.id);
     for (const [id] of furniture) keys.push("furniture/" + id);
     return new Map(keys.map(key => [key, image(spritePath(key), redraw)]));
@@ -330,7 +332,18 @@ const StudyUI = (() => {
       cutaway: Progression.cutawayRooms.has(items.room.id), sprites: sprites(items, furniture, redraw) });
   }
 
-  const resolve = design => Object.fromEntries(Object.entries(design).map(([slot, id]) => [slot, Progression.item(id)]));
+  const resolve = design => ({ look: Progression.item(design.look), variant: design.variant,
+    pet: Progression.item(design.pet), room: Progression.item(design.room) });
+  const variantPicker = (lookId, chosen) => `<div class="variant-picker" role="group" aria-label="Presentation">
+    ${Object.entries(Progression.variants).map(([key, label]) => `<button type="button" class="tile variant" data-variant="${key}" aria-pressed="${key === chosen}">
+      <img src="${spritePath(lookKey(lookId, key))}" alt=""><span>${label}</span></button>`).join("")}</div>`;
+  async function chooseVariant(variant, rerender) {
+    try {
+      await update(data => { if (!Progression.setVariant(data, variant)) throw new Error("Unknown presentation."); });
+      await rerender();
+      app.querySelector(`[data-variant="${variant}"]`)?.focus();
+    } catch (failure) { warning(failure); }
+  }
 
   const achievements = () => [
     ["first-session", "First practice completed", "Finish a practice session."],
@@ -355,7 +368,8 @@ const StudyUI = (() => {
     const items = resolve(equipped);
     const player = Progression.player(current);
     const points = Progression.balance(current);
-    const owned = slot => Progression.cosmetics.filter(item => item.slot === slot && current.owned.includes(item.id));
+    const owned = slot => Progression.cosmetics.filter(item => item.slot === slot &&
+      (current.owned.includes(item.id) || !item.price && !item.level && !item.badge));
     const tile = item => `<button type="button" class="tile ${equipped[item.slot] === item.id ? "is-equipped" : ""}" data-equip="${item.id}"
         aria-pressed="${equipped[item.slot] === item.id}">
         ${thumb(item) ? `<img src="${thumb(item)}" alt="" loading="lazy">` : `<span class="tile-empty" aria-hidden="true">—</span>`}
@@ -387,6 +401,9 @@ const StudyUI = (() => {
         <button id="avatar-zoom" class="secondary" aria-pressed="${closeup}">Close-up</button>
       </div>
       <p id="room-message" class="muted" role="status">Tap the floor or use the arrows to walk around.</p>
+      <h2 class="section-title">How your character presents</h2>
+      ${variantPicker(items.look.id, items.variant)}
+      <p class="muted">Every look comes in all three. Your choice carries over when you change looks.</p>
       <h2 class="section-title">Your looks</h2>
       <div class="tile-grid">${owned("look").map(tile).join("")}
         <a class="tile tile-more" href="#shop/looks"><img src="art/icons/coins.png" alt=""><span>More looks</span><small>Shop</small></a></div>
@@ -405,7 +422,7 @@ const StudyUI = (() => {
       <p id="save-status" role="status">${Object.values(current.modules).some(m => m.legacyWarning) ? "Some older progress could not be read. The original browser record was kept." : ""}</p>`;
     if (error) warning(error);
     const portrait = app.querySelector("#player-portrait");
-    const lookImage = image(spritePath("look/" + items.look.id), () => StudioArt.portrait(portrait, lookImage));
+    const lookImage = image(spritePath(lookKey(items.look.id, items.variant)), () => StudioArt.portrait(portrait, lookImage));
     StudioArt.portrait(portrait, lookImage);
 
     const scene = app.querySelector("#studio-preview");
@@ -490,6 +507,7 @@ const StudyUI = (() => {
     };
     navButtons.forEach(button => { button.disabled = closeup; });
     drawRoom();
+    app.querySelectorAll("[data-variant]").forEach(button => { button.onclick = () => chooseVariant(button.dataset.variant, profile); });
     app.querySelectorAll("[data-equip]").forEach(button => {
       button.onclick = async () => {
         const id = button.dataset.equip;
@@ -586,6 +604,7 @@ const StudyUI = (() => {
           <div class="eyebrow">${state.owned ? "In your collection" : state.locked ? "Locked" : "Preview"}</div>
           <h2>${esc(selected.label)}</h2>
           ${selected.text ? `<p>${esc(selected.text)}</p>` : ""}
+          ${tab === "looks" ? `${variantPicker(selected.id, equipped.variant)}<p class="muted">Buying a look unlocks all three.</p>` : ""}
           ${selected.action ? `<p class="muted">In your room: ${esc(selected.action.toLowerCase())}.</p>` : ""}
           <button id="shop-action" ${state.enabled ? "" : "disabled"}>${state.price && state.enabled ? coin(18) + " " : ""}${esc(state.action)}</button>
           <p id="save-status" role="status"></p>
@@ -612,6 +631,7 @@ const StudyUI = (() => {
       const redraw = () => { if (canvas.isConnected) paint(canvas, items, furniture, { position }, redraw); };
       redraw();
     }
+    app.querySelectorAll("[data-variant]").forEach(button => { button.onclick = () => chooseVariant(button.dataset.variant, () => shop(tab)); });
     app.querySelectorAll("[data-pick]").forEach(button => {
       button.onclick = () => {
         shopSelection[tab] = button.dataset.pick;

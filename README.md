@@ -23,7 +23,7 @@ Rewards live in `progression.js` (`rules`). XP and Study Credits are separate:
 - Session bonuses: every session (+15 XP), first session of the day, Daily Quest, each checkpoint cleared (once), and the Boss Battle (once).
 - Each level needs 40 XP more than the last (100, 140, 180, …). A strong first session reaches about Level 4; Witchcore, Solarpunk and Regency looks unlock at Levels 5, 8 and 12.
 
-The Shop sells looks, pets, rooms, furniture (Décor) and supplies (power-ups). Supplies work in Training Grounds, checkpoints and the Boss Battle. Item IDs are stored in backups, so keep them stable. Profiles saved by the first version are upgraded automatically, with credits refunded for retired avatar pieces.
+Every look comes in female, male and non-binary presentations; buying a look unlocks all three, and the chosen presentation carries over when the look changes. The Shop sells looks, pets, rooms, furniture (Décor) and supplies (power-ups). Supplies work in Training Grounds, checkpoints and the Boss Battle. Item IDs are stored in backups, so keep them stable. Profiles saved by the first version are upgraded automatically, with credits refunded for retired avatar pieces.
 
 The study room draws illustrated rooms, furniture, the player's look and pet on a shared 160 × 96 grid (`studio-art.js`). Furniture anchors are in `progression.js`. Art comes from the StudyHub design sheets; see `art/prompts.md`. Fonts: Jersey 15 (SIL Open Font License, `fonts/`).
 

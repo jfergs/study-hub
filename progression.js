@@ -34,16 +34,23 @@ const Progression = (() => {
     daily: { credits: 5, xp: 20 }, quest: { credits: 15, xp: 40 }, chapter: { credits: 20, xp: 60 },
     boss: { credits: 60, xp: 150 }, pass: .8 };
   const defaults = { look: "light-academia", pet: "no-pet", room: "study-nook" };
+  // Every look comes in three presentations. Buying a look unlocks all three.
+  const variants = { f: "Female", m: "Male", nb: "Non-binary" };
   const fresh = () => ({ version: 2, modules: {}, ledger: {}, owned: Object.values(defaults), equipped: defaults.look, badges: {} });
   const item = id => cosmetics.find(entry => entry.id === id);
   const design = data => {
     const saved = { ...defaults, ...data.design };
     for (const slot of Object.keys(defaults)) if (item(saved[slot])?.slot !== slot) saved[slot] = defaults[slot];
-    return { look: saved.look, pet: saved.pet, room: saved.room };
+    return { look: saved.look, variant: Object.hasOwn(variants, saved.variant) ? saved.variant : "f", pet: saved.pet, room: saved.room };
   };
   const emptyModule = () => ({ history: [], stats: {}, sessions: {}, active: {} });
   const concept = q => q.conceptId || q.id;
   const balance = data => Object.values(data.ledger).reduce((sum, event) => sum + event.delta, 0);
+  function setVariant(data, variant) {
+    if (!Object.hasOwn(variants, variant)) return false;
+    data.design = { ...design(data), variant };
+    return true;
+  }
   function upgrade(data, date = new Date().toISOString()) {
     if (data.version === 2) return data;
     if (data.version !== 1) throw new Error("This progress was saved by an unknown Study Hub version.");
@@ -369,6 +376,7 @@ const Progression = (() => {
         (!record(data.powerups) || Object.entries(data.powerups).some(([id, count]) =>
           !Object.hasOwn(powerups, id) || !integer(count)))) throw new Error("This is not a valid Study Hub backup.");
     if (data.design !== undefined && (!record(data.design) || Object.entries(data.design).some(([slot, id]) => {
+      if (slot === "variant") return !Object.hasOwn(variants, id);
       const entry = item(id);
       return !entry || entry.slot !== slot || (slot === "look" && id !== data.equipped) ||
         ((entry.price > 0 || entry.level || entry.badge) && !data.owned.includes(id));
@@ -378,7 +386,7 @@ const Progression = (() => {
       ...(data.powerups ? { powerups: data.powerups } : {}) };
   }
 
-  return { fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, furniture,
+  return { fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
     furnish, roomFurniture, cutawayRooms, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;
