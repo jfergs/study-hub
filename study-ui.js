@@ -475,9 +475,13 @@ const StudyUI = (() => {
         }
       } });
     let label = "";
+    let pending = null;
     function drawRoom() {
       if (!scene.isConnected) return;
-      const drawn = paint(canvas, items, installed, { ...visit, closeup, editing, selected: editing && pieceSelect?.value }, drawRoom);
+      // While dragging, draw the piece on the tile under the finger.
+      const shown = pending ? installed.map(([id, piece]) => id === pending.id ? [id, { ...piece, s: pending.s, t: pending.t }] : [id, piece]) : installed;
+      const drawn = paint(canvas, items, shown, { ...visit, closeup, editing, selected: editing && pieceSelect?.value,
+        grid: editing && Progression.gridFor(current, roomId), ghost: editing && ghost() }, drawRoom);
       canvas.hidden = !drawn;
       scene.querySelector("#studio-fallback").hidden = drawn;
       nearby = editing ? null : life.nearby();
@@ -494,22 +498,36 @@ const StudyUI = (() => {
       requestAnimationFrame(tick);
     }
     const pieceById = id => installed.find(([piece]) => piece === id)?.[1];
-    let saving = Promise.resolve();
-    function savePiece(id) {
+    // Furniture sits on floor tiles. While arranging, the selected piece shows which tiles it covers:
+    // green when they are free, red when another piece is in the way.
+    function ghost() {
+      const id = pieceSelect?.value;
       const piece = pieceById(id);
-      if (!piece) return;
-      saving = saving.then(() => update(data => { Progression.moveFurniture(data, roomId, id, piece.s, piece.t); }))
-        .catch(error => { roomMessage.textContent = "Could not save the move. " + error.message; });
+      if (!piece) return null;
+      return pending?.id === id ? pending : Progression.freeCell(current, roomId, id, piece.s, piece.t);
     }
-    function placePiece(id, spot) {
+    let saving = Promise.resolve();
+    function commit(id, spot) {
       const piece = pieceById(id);
-      if (!piece) return;
-      const clamped = StudioArt.clamp(spot);
-      piece.s = clamped.s;
-      piece.t = clamped.t;
-      drawRoom();
+      if (!piece) return false;
+      const target = Progression.freeCell(current, roomId, id, spot.s, spot.t);
+      if (!target.ok) {
+        roomMessage.textContent = `That spot is taken. Try another tile for the ${piece.label.toLowerCase()}.`;
+        return false;
+      }
+      Object.assign(piece, { s: target.s, t: target.t, cell: target.cell });
+      // Update the in-memory copy now so the next move sees the new position before the save finishes.
+      ((current.layout ||= {})[roomId] ||= {})[id] = [Math.round(target.s * 1000) / 1000, Math.round(target.t * 1000) / 1000];
+      saving = saving.then(() => update(data => { Progression.moveFurniture(data, roomId, id, target.s, target.t); }))
+        .catch(error => { roomMessage.textContent = "Could not save the move. " + error.message; });
+      roomMessage.textContent = `Moved the ${piece.label.toLowerCase()}.`;
+      return true;
     }
     const walk = target => { if (!closeup) life.goTo(target); };
+    // In arrange mode the arrows step one tile along the floor's two directions.
+    const tileSteps = { "-9,0": [-1, 0], "9,0": [1, 0], "0,-5": [0, -1], "0,5": [0, 1] };
+    const tileArrows = { "-9,0": "↖", "9,0": "↘", "0,-5": "↗", "0,5": "↙" };
+    const walkArrows = { "-9,0": "◀", "9,0": "▶", "0,-5": "▲", "0,5": "▼" };
     navButtons.forEach(button => {
       button.onclick = () => {
         const [dx, dy] = button.dataset.walk.split(",").map(Number);
@@ -517,8 +535,14 @@ const StudyUI = (() => {
           const id = pieceSelect.value;
           const piece = pieceById(id);
           if (!piece) return;
-          placePiece(id, StudioArt.step(frame(), piece, dx / 2, dy / 2));
-          savePiece(id);
+          const n = Progression.gridFor(current, roomId);
+          const [di, dj] = tileSteps[button.dataset.walk];
+          const here = Progression.freeCell(current, roomId, id, piece.s, piece.t).cell;
+          const i = Math.max(0, Math.min(n - here.size, here.i + di));
+          const j = Math.max(0, Math.min(n - here.size, here.j + dj));
+          if (i === here.i && j === here.j) { roomMessage.textContent = "That's the edge of the room."; return; }
+          commit(id, { s: (i + here.size / 2) / n, t: (j + here.size / 2) / n });
+          drawRoom();
           return;
         }
         walk(StudioArt.step(frame(), visit.position, dx * 1.4, dy * 1.4));
@@ -533,25 +557,36 @@ const StudyUI = (() => {
       if (!editing) return;
       const [x, y] = toUnits(event);
       const id = StudioArt.hitTest(canvas, x, y);
-      if (!id) return;
+      if (!id) {
+        // Tapping an empty tile moves the selected piece there.
+        const spot = StudioArt.toFloor(frame(), x, y);
+        if (pieceSelect.value && StudioArt.onFloor(spot)) commit(pieceSelect.value, spot);
+        drawRoom();
+        return;
+      }
       const piece = pieceById(id);
       const [px, py] = StudioArt.toScreen(frame(), piece);
-      dragging = { id, dx: px - x, dy: py - y };
+      dragging = { id, dx: px - x, dy: py - y, moved: false };
       pieceSelect.value = id;
       canvas.setPointerCapture(event.pointerId);
       event.preventDefault();
+      roomMessage.textContent = `Selected the ${piece.label.toLowerCase()}. Drag it, tap a tile, or use the arrows.`;
       drawRoom();
     };
     canvas.onpointermove = event => {
       if (!dragging) return;
       const [x, y] = toUnits(event);
-      placePiece(dragging.id, StudioArt.toFloor(frame(), x + dragging.dx, y + dragging.dy));
+      const spot = StudioArt.toFloor(frame(), x + dragging.dx, y + dragging.dy);
+      pending = { id: dragging.id, ...Progression.freeCell(current, roomId, dragging.id, Math.min(1, Math.max(0, spot.s)), Math.min(1, Math.max(0, spot.t))) };
+      dragging.moved = true;
+      drawRoom();
     };
     canvas.onpointerup = canvas.onpointercancel = () => {
       if (!dragging) return;
-      savePiece(dragging.id);
-      roomMessage.textContent = `Moved the ${pieceById(dragging.id).label.toLowerCase()}.`;
+      if (dragging.moved && pending) commit(dragging.id, pending);
+      pending = null;
       dragging = null;
+      drawRoom();
     };
     canvas.onclick = event => {
       if (closeup || editing) return;
@@ -568,10 +603,11 @@ const StudyUI = (() => {
       app.querySelector("#avatar-zoom").disabled = editing;
       navButtons.forEach(button => {
         button.setAttribute("aria-label", button.getAttribute("aria-label").replace(editing ? "Walk" : "Move piece", editing ? "Move piece" : "Walk"));
+        button.textContent = (editing ? tileArrows : walkArrows)[button.dataset.walk];
       });
       scene.classList.toggle("is-editing", editing);
       life.pause(editing);
-      roomMessage.textContent = editing ? "Drag a piece of furniture to move it." : "Furniture saved. Tap the floor to walk around.";
+      roomMessage.textContent = editing ? "Drag a piece onto the grid, or pick one and tap a tile. Green means the spot is free." : "Furniture saved. Tap the floor to walk around.";
       drawRoom();
     };
     if (pieceSelect) pieceSelect.onchange = drawRoom;
@@ -1033,9 +1069,12 @@ const StudyUI = (() => {
       const design = { ...equipped };
       if (selected.kind === "cosmetic") design[selected.slot] = selected.id;
       const items = resolve(design);
-      const furniture = Progression.roomFurniture(current, design.room);
+      let furniture = Progression.roomFurniture(current, design.room);
       if (selected.kind === "furniture" && !furniture.some(([id]) => id === selected.id)) {
-        furniture.push(...Progression.roomFurniture({ ledger: { [`furniture/${design.room}/${selected.id}`]: {} } }, design.room));
+        // Preview the piece on the tile it would actually get.
+        const trial = JSON.parse(JSON.stringify(current));
+        trial.ledger["preview/credits"] = { delta: 100000, xp: 0, date: now() };
+        if (Progression.furnish(trial, design.room, selected.id, now())) furniture = Progression.roomFurniture(trial, design.room);
       }
       const position = { s: .6, t: .6 };
       const tier = tab === "rooms" ? shopTier[selected.id] : undefined;

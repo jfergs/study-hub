@@ -163,17 +163,84 @@ const Progression = (() => {
   // How many pieces fit in a room at each tier.
   const capacity = { 1: 6, 2: 10, 3: 16 };
   const placed = (data, room) => furnitureFor(room).filter(id => Object.hasOwn(data.ledger, `furniture/${room}/${id}`));
+  // The floor is a grid of tiles that grows with the room tier. Each piece covers a square of tiles
+  // (big pieces 2 × 2, the rest 1 × 1) and pieces never overlap; rugs only block other rugs.
+  const gridSize = { 1: 6, 2: 8, 3: 10 };
+  const widePiece = /bed|\bcot\b|sofa|couch|chaise|piano|desk|drafting|table|ramp|drums|hammock|treadmill|bench|press|pinball|\btv\b|fence|sideboard|rug|mat\b/;
+  function footprint(id) {
+    const piece = furniture[id];
+    if (!piece) return 1;
+    const own = piece.theme ? id.slice(piece.theme.length + 1) : id;
+    return piece.floor || widePiece.test(`${own} ${piece.label.toLowerCase()}`) ? 2 : 1;
+  }
+  const gridFor = (data, room) => gridSize[roomTier(data, room)] || gridSize[1];
+  // The tile square whose center is nearest to (s, t), kept inside the room.
+  function cellAt(n, size, s, t) {
+    const fit = v => Math.max(0, Math.min(n - size, Math.round(v * n - size / 2)));
+    return { i: fit(s), j: fit(t), size };
+  }
+  const center = (n, cell) => [(cell.i + cell.size / 2) / n, (cell.j + cell.size / 2) / n];
+  const overlaps = (a, b) => a.i < b.i + b.size && b.i < a.i + a.size && a.j < b.j + b.size && b.j < a.j + a.size;
+  // Where every piece sits, on tiles. Saved spots are kept when free; anything that collides (older saves,
+  // or a room that just changed size) moves to the nearest free tile.
+  function placements(data, room) {
+    const n = gridFor(data, room);
+    const result = [];
+    placed(data, room).forEach((id, index) => {
+      const saved = data.layout?.[room]?.[id];
+      const [s, t] = Array.isArray(saved) && saved.every(onFloor) ? saved : anchors[id] || spots[index % spots.length];
+      const size = footprint(id);
+      const floor = !!furniture[id].floor;
+      const clash = cell => result.some(other => other.floor === floor && overlaps(cell, other.cell));
+      let cell = cellAt(n, size, s, t);
+      if (clash(cell)) {
+        const options = [];
+        for (let i = 0; i <= n - size; i++) for (let j = 0; j <= n - size; j++) {
+          const option = { i, j, size };
+          if (!clash(option)) options.push([option, Math.hypot(i - cell.i, j - cell.j)]);
+        }
+        if (options.length) cell = options.sort((a, b) => a[1] - b[1])[0][0];
+      }
+      result.push({ id, cell, floor });
+    });
+    return { n, pieces: result };
+  }
+  // The tiles a piece would cover at (s, t), and whether they are free.
+  function freeCell(data, room, id, s, t) {
+    const { n, pieces } = placements(data, room);
+    const cell = cellAt(n, footprint(id), s, t);
+    const floor = !!furniture[id]?.floor;
+    const ok = !pieces.some(other => other.id !== id && other.floor === floor && overlaps(cell, other.cell));
+    const [cs, ct] = center(n, cell);
+    return { n, cell, ok, s: cs, t: ct };
+  }
   function furnish(data, room, id, date) {
     if (item(room)?.slot !== "room" || design(data).room !== room || !furnitureFor(room).includes(id)) return false;
     const key = `furniture/${room}/${id}`;
     if (data.ledger[key] || balance(data) < furniture[id].price) return false;
     if (placed(data, room).length >= capacity[roomTier(data, room)]) return false;
-    // Start the new piece on the open spot farthest from everything already in the room.
-    const taken = [[.55, .55], ...roomFurniture(data, room).map(([, piece]) => [piece.s, piece.t])];
-    const free = spots.map(spot => [spot, Math.min(1, ...taken.map(([s, t]) => Math.hypot(s - spot[0], t - spot[1])))])
-      .sort((a, b) => b[1] - a[1])[0][0];
+    // Start the new piece on the free tile farthest from everything already in the room,
+    // keeping the middle of the floor clear for walking.
+    const { n, pieces } = placements(data, room);
+    const size = footprint(id);
+    const floor = !!furniture[id].floor;
+    const taken = [[.55, .55], ...pieces.map(piece => center(n, piece.cell))];
+    let best = null;
+    for (let i = 0; i <= n - size; i++) for (let j = 0; j <= n - size; j++) {
+      const cell = { i, j, size };
+      if (pieces.some(other => other.floor === floor && overlaps(cell, other.cell))) continue;
+      const [s, t] = center(n, cell);
+      // Spread pieces out, but keep the front of the room open so nothing hides the character,
+      // and stand tall pieces against a back wall.
+      const spread = Math.min(...taken.map(([ts, tt]) => Math.hypot(s - ts, t - tt)));
+      const front = Math.max(0, s + t - 1);
+      const wall = furniture[id].h > 1.05 ? Math.min(s, t) : 0;
+      const score = floor ? -Math.hypot(s - .5, t - .5) : spread - .45 * front - .5 * wall;
+      if (!best || score > best.score + 1e-9) best = { score, cell };
+    }
+    if (!best) return false;
     data.ledger[key] = { delta: -furniture[id].price, xp: 0, date, rulesVersion: rules.version };
-    if (furniture[id].theme) ((data.layout ||= {})[room] ||= {})[id] = [...free];
+    ((data.layout ||= {})[room] ||= {})[id] = center(n, best.cell).map(v => Math.round(v * 1000) / 1000);
     return true;
   }
   // Floor positions are (s, t): s runs from the back corner to the right corner, t from the back corner
@@ -184,16 +251,18 @@ const Progression = (() => {
     [.8, .8], [.3, .3], [.65, .3], [.3, .65], [.85, .7], [.7, .85]];
   const onFloor = value => Number.isFinite(value) && value >= 0 && value <= 1;
   function roomFurniture(data, room) {
-    return placed(data, room).map((id, index) => {
-      const saved = data.layout?.[room]?.[id];
-      const [s, t] = Array.isArray(saved) && saved.every(onFloor) ? saved : anchors[id] || spots[index % spots.length];
-      return [id, { ...furniture[id], s, t }];
+    const { n, pieces } = placements(data, room);
+    return pieces.map(({ id, cell }) => {
+      const [s, t] = center(n, cell);
+      return [id, { ...furniture[id], s, t, cell, grid: n }];
     });
   }
+  // Moves a piece to the tiles nearest (s, t). Returns false when another piece is in the way.
   function moveFurniture(data, room, id, s, t) {
     if (!placed(data, room).includes(id) || !onFloor(s) || !onFloor(t)) return false;
-    const clamp = v => Math.round(Math.max(.08, Math.min(.92, v)) * 1000) / 1000;
-    ((data.layout ||= {})[room] ||= {})[id] = [clamp(s), clamp(t)];
+    const spot = freeCell(data, room, id, s, t);
+    if (!spot.ok) return false;
+    ((data.layout ||= {})[room] ||= {})[id] = center(spot.n, spot.cell).map(v => Math.round(v * 1000) / 1000);
     return true;
   }
   // Room sharing. A share holds only what is needed to rebuild the room on another device: no names,
@@ -222,7 +291,10 @@ const Progression = (() => {
       const [id, s, t] = entry;
       if (![s, t].every(v => Number.isInteger(v) && v >= 0 && v <= 100)) bad();
       seen.add(id);
-      return [id, { ...furniture[id], s: Math.max(.08, Math.min(.92, s / 100)), t: Math.max(.08, Math.min(.92, t / 100)) }];
+      const n = gridSize[tier] || gridSize[1];
+      const cell = cellAt(n, footprint(id), s / 100, t / 100);
+      const [cs, ct] = center(n, cell);
+      return [id, { ...furniture[id], s: cs, t: ct, cell, grid: n }];
     });
     if (!Array.isArray(share.a) || share.a.some(kind => !awardKinds.includes(kind)) || new Set(share.a).size !== share.a.length) bad();
     if (!Number.isInteger(share.lv) || share.lv < 1 || share.lv > 999) bad();
@@ -567,6 +639,6 @@ const Progression = (() => {
   }
 
   return { worldOpen, worldMark, collectReward, shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
-    furnish, furnitureFor, roomFurniture, moveFurniture, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
+    furnish, furnitureFor, roomFurniture, moveFurniture, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;

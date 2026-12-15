@@ -285,6 +285,34 @@ const StudioArt = (() => {
       }
     }
 
+    // While arranging furniture, show the floor tiles and the tiles the selected piece covers.
+    if (visit.editing && visit.grid && !frame.flat) {
+      const n = visit.grid;
+      const at = (s, t) => toScreen(frame, { s, t });
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 246, 214, .45)";
+      ctx.lineWidth = .25;
+      ctx.beginPath();
+      for (let k = 0; k <= n; k++) {
+        const [x1, y1] = at(k / n, 0), [x2, y2] = at(k / n, 1), [x3, y3] = at(0, k / n), [x4, y4] = at(1, k / n);
+        ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.moveTo(x3, y3); ctx.lineTo(x4, y4);
+      }
+      ctx.stroke();
+      if (visit.ghost) {
+        const { i, j, size } = visit.ghost.cell;
+        const corners = [at(i / n, j / n), at((i + size) / n, j / n), at((i + size) / n, (j + size) / n), at(i / n, (j + size) / n)];
+        ctx.beginPath();
+        corners.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath();
+        ctx.fillStyle = visit.ghost.ok ? "rgba(120, 220, 140, .4)" : "rgba(235, 90, 80, .45)";
+        ctx.fill();
+        ctx.strokeStyle = visit.ghost.ok ? "#9be7a8" : "#ff8a7a";
+        ctx.lineWidth = .6;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     const scenery = [];
     const boxes = [];
     for (const [id, item] of visit.furniture || []) {

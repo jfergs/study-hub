@@ -174,12 +174,36 @@ assert.equal(P.roomFurniture(shopper, "room-light-academia").length, 0);
 for (const id of P.furnitureFor("room-cottagecore")) assert(fs.existsSync(`art/furniture/${id}.png`), "missing art for " + id);
 // Players can move furniture; positions are saved per room and kept on the floor.
 assert.equal(P.moveFurniture(shopper, "room-cottagecore", "cottagecore-lamp", .5, .95), true);
-assert.deepEqual(shopper.layout["room-cottagecore"]["cottagecore-lamp"], [.5, .92]);
-assert.equal(P.roomFurniture(shopper, "room-cottagecore")[0][1].t, .92);
+// Pieces snap to the floor tiles: a 1 × 1 lamp in the 6 × 6 tier-1 room lands on a tile center.
+assert.deepEqual(shopper.layout["room-cottagecore"]["cottagecore-lamp"], [.583, .917]);
+assert.equal(P.roomFurniture(shopper, "room-cottagecore")[0][1].t, 11 / 12);
 assert.equal(P.moveFurniture(shopper, "room-cottagecore", "cottagecore-bed", .5, .5), false, "only placed pieces move");
 assert.equal(P.moveFurniture(shopper, "room-cottagecore", "cottagecore-lamp", 2, .5), false);
 assert.throws(() => P.validateBackup({ ...shopper, layout: { "room-cottagecore": { "cottagecore-lamp": [5, 1] } } }));
 assert.equal(P.capacity[1] < P.capacity[2] && P.capacity[2] < P.capacity[3], true);
+// Grid rules: pieces never overlap, a blocked move is refused, and new pieces spread out.
+const decorator = P.fresh();
+decorator.ledger.seed = { delta: 1000, xp: 0, date: day1 };
+for (const id of P.furnitureFor("room-cottagecore").slice(0, 6)) assert(P.furnish(decorator, "room-cottagecore", id, day1), "furnish " + id);
+const covered = pieces => pieces.filter(([, p]) => !p.floor).flatMap(([, p]) => {
+  const tiles = [];
+  for (let i = 0; i < p.cell.size; i++) for (let j = 0; j < p.cell.size; j++) tiles.push(`${p.cell.i + i},${p.cell.j + j}`);
+  return tiles;
+});
+const tiles = covered(P.roomFurniture(decorator, "room-cottagecore"));
+assert.equal(new Set(tiles).size, tiles.length, "no two pieces share a tile");
+const [deskId, desk] = P.roomFurniture(decorator, "room-cottagecore").find(([id]) => id === "cottagecore-desk");
+const [, other] = P.roomFurniture(decorator, "room-cottagecore").find(([id, p]) => id !== deskId && !p.floor);
+assert.equal(P.footprint(deskId), 2);
+assert.equal(P.moveFurniture(decorator, "room-cottagecore", deskId, other.s, other.t), false, "cannot drop onto another piece");
+assert.equal(P.roomFurniture(decorator, "room-cottagecore").find(([id]) => id === deskId)[1].s, desk.s, "a refused move changes nothing");
+const quadrants = new Set(P.roomFurniture(decorator, "room-cottagecore").filter(([, p]) => !p.floor).map(([, p]) => `${p.s > .5}${p.t > .5}`));
+assert(quadrants.size >= 3, "new furniture spreads around the room");
+// Overlapping saves (from before the grid) are pulled apart onto free tiles.
+decorator.layout["room-cottagecore"] = Object.fromEntries(P.furnitureFor("room-cottagecore").slice(0, 6).map(id => [id, [.2, .2]]));
+const untangled = covered(P.roomFurniture(decorator, "room-cottagecore"));
+assert.equal(new Set(untangled).size, untangled.length);
+assert.equal(P.gridFor(decorator, "room-cottagecore"), 6);
 // Generic pieces bought for the old cottage room are refunded once.
 const oldCottage = P.fresh();
 oldCottage.ledger.seed = { delta: 100, xp: 0, date: day1 };
@@ -303,7 +327,7 @@ assert.equal(visit.variant, "2");
 assert.equal(visit.room.id, "room-cottagecore");
 assert.equal(visit.level, 4);
 assert.deepEqual(visit.pieces.map(([id]) => id), ["cottagecore-bed", "cottagecore-lamp"]);
-assert.deepEqual([visit.pieces[1][1].s, visit.pieces[1][1].t], [.3, .7]);
+assert.deepEqual([visit.pieces[1][1].s, visit.pieces[1][1].t], [.25, .75], "visitors see pieces on the same tiles");
 assert.deepEqual(visit.awards, ["first-session", "boss"]);
 for (const broken of [{ ...shared, v: 2 }, { ...shared, l: "nobody" }, { ...shared, r: "room-gamer", f: shared.f }, { ...shared, t: 4 },
   { ...shared, f: [["lamp", 50, 50]] }, { ...shared, f: [["cottagecore-bed", 500, 50]] }, { ...shared, f: Array(7).fill(["cottagecore-bed", 1, 1]) },
