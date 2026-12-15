@@ -19,26 +19,26 @@ const Progression = (() => {
     { id: "owl", slot: "pet", label: "Night owl", price: 70 },
     { id: "robot", slot: "pet", label: "Helper bot", price: 90 },
     ...[
-      ["cottagecore", "Cottagecore", 0, "Spacious Cottage Room", "Expanded Herbologist Lodge", "Grand Greenhouse Sanctuary"],
-      ["light-academia", "Light Academia", 40, "Sunlit Study Room", "Botanist’s Writing Studio", "Orangery Conservatory Library"],
-      ["artist", "Artist", 40, "Spacious Studio Room", "Atelier Creative Workshop", "Grand Loft Gallery Sanctuary"],
-      ["explorer", "Nature Explorer", 40, "Spacious Ranger Cabin", "Field Station Headquarters", "Grand Treehouse Observatory"],
-      ["skater", "Skater", 40, "Spacious Skate Room", "Urban Skate Studio", "Skate Warehouse Loft"],
-      ["varsity", "Athletic", 40, "Spacious Athlete Room", "Varsity Study Clubhouse", "Championship Arena Suite"],
-      ["surfer", "Coastal", 40, "Spacious Beach Room", "Oceanfront Surf Studio", "Coastal Beach House Pavilion"],
-      ["minimalist", "Minimalist", 40, "Spacious Zen Studio", "Architect’s Studio Loft", "Penthouse Atrium Sanctuary"],
-      ["dark-academia", "Dark Academia", 50, "Spacious Dorm Room", "Curator’s Study Library", "Grand Gothic Library Hall"],
-      ["gamer", "Gamer", 50, "Spacious Gamer Room", "Retro Arcade Den", "Mega Esports & Arcade Lounge"],
-      ["kawaii", "Kawaii", 50, "Spacious Kawaii Room", "Cute Pastel Bedroom Suite", "Kawaii Fantasy Sanctuary"],
-      ["equestrian", "Equestrian", 50, "Spacious Tack Room", "Stablemaster’s Study Suite", "Grand Country Estate Library"],
-      ["vintage", "Vintage", 50, "Spacious Retro Room", "Vintage Collector’s Den", "Retro Analog Archive Hall"],
-      ["punk", "Punk", 50, "Spacious Jam Room", "Rehearsal Studio & Den", "Underground Rock Loft"],
-      ["y2k", "Y2K Pop Star", 50, "Spacious Star Bedroom", "Pop Star Studio Suite", "Neon Pop Penthouse Suite"],
-      ["witchcore", "Witchcore", 60, "Apprentice Study Room", "Hearth Witch Sanctuary", "Enchanted Observatory Tower"],
-      ["goth", "Goth", 60, "Spacious Attic Studio", "Nocturnal Study Parlor", "Gothic Cathedral Sanctuary"],
-      ["hacker", "Cyberpunk", 60, "Spacious Cyber Room", "Hacker’s Workshop Suite", "Megacity Penthouse Command"],
-      ["solarpunk", "Solarpunk", 60, "Spacious Solarpunk Room", "Solar Laboratory & Studio", "Orbital Solarium Sanctuary"],
-      ["regency", "Regency", 60, "Spacious Regency Chamber", "Regency Salon Study", "Grand Palace Royal Library"]
+      ["cottagecore", "Cottagecore", 0, "Spacious Cottage Room", "Expanded Herbologist Lodge", "Grand Greenhouse Sanctuary", "Enchanted Garden Manor"],
+      ["light-academia", "Light Academia", 40, "Sunlit Study Room", "Botanist’s Writing Studio", "Orangery Conservatory Library", "Grand Athenaeum Atrium"],
+      ["artist", "Artist", 40, "Spacious Studio Room", "Atelier Creative Workshop", "Grand Loft Gallery Sanctuary", "Museum of Modern Wonders"],
+      ["explorer", "Nature Explorer", 40, "Spacious Ranger Cabin", "Field Station Headquarters", "Grand Treehouse Observatory", "Canopy Expedition Lodge"],
+      ["skater", "Skater", 40, "Spacious Skate Room", "Urban Skate Studio", "Skate Warehouse Loft", "Rooftop Skate Park Loft"],
+      ["varsity", "Athletic", 40, "Spacious Athlete Room", "Varsity Study Clubhouse", "Championship Arena Suite", "Hall of Champions Dome"],
+      ["surfer", "Coastal", 40, "Spacious Beach Room", "Oceanfront Surf Studio", "Coastal Beach House Pavilion", "Lighthouse Surf Retreat"],
+      ["minimalist", "Minimalist", 40, "Spacious Zen Studio", "Architect’s Studio Loft", "Penthouse Atrium Sanctuary", "Skyline Glass Pavilion"],
+      ["dark-academia", "Dark Academia", 50, "Spacious Dorm Room", "Curator’s Study Library", "Grand Gothic Library Hall", "Ancient University Archive"],
+      ["gamer", "Gamer", 50, "Spacious Gamer Room", "Retro Arcade Den", "Mega Esports & Arcade Lounge", "Legendary Gaming Arena"],
+      ["kawaii", "Kawaii", 50, "Spacious Kawaii Room", "Cute Pastel Bedroom Suite", "Kawaii Fantasy Sanctuary", "Candy Cloud Castle"],
+      ["equestrian", "Equestrian", 50, "Spacious Tack Room", "Stablemaster’s Study Suite", "Grand Country Estate Library", "Royal Riding Academy"],
+      ["vintage", "Vintage", 50, "Spacious Retro Room", "Vintage Collector’s Den", "Retro Analog Archive Hall", "Golden Age Movie Palace"],
+      ["punk", "Punk", 50, "Spacious Jam Room", "Rehearsal Studio & Den", "Underground Rock Loft", "Stadium Rock Headliner Loft"],
+      ["y2k", "Y2K Pop Star", 50, "Spacious Star Bedroom", "Pop Star Studio Suite", "Neon Pop Penthouse Suite", "Galactic Pop Palace"],
+      ["witchcore", "Witchcore", 60, "Apprentice Study Room", "Hearth Witch Sanctuary", "Enchanted Observatory Tower", "Grand Arcane Academy"],
+      ["goth", "Goth", 60, "Spacious Attic Studio", "Nocturnal Study Parlor", "Gothic Cathedral Sanctuary", "Moonlit Castle Keep"],
+      ["hacker", "Cyberpunk", 60, "Spacious Cyber Room", "Hacker’s Workshop Suite", "Megacity Penthouse Command", "Orbital Data Citadel"],
+      ["solarpunk", "Solarpunk", 60, "Spacious Solarpunk Room", "Solar Laboratory & Studio", "Orbital Solarium Sanctuary", "Floating Garden Biodome"],
+      ["regency", "Regency", 60, "Spacious Regency Chamber", "Regency Salon Study", "Grand Palace Royal Library", "Imperial Ballroom Library"]
     ].map(([theme, label, price, ...tiers]) => ({ id: "room-" + theme, slot: "room", theme, label, price, tiers, shell: shellThemes.has(theme) })),
     { id: "supreme-court", slot: "room", label: "Supreme Court", price: 0, badge: "us-civics-federalism/champion", tiers: ["Supreme Court"] }
   ];
@@ -56,7 +56,11 @@ const Progression = (() => {
   const variants = ["1", "2", "3"];
   const legacyVariants = { f: "1", m: "2", nb: "3" };
   const variantOf = value => legacyVariants[value] || (variants.includes(value) ? value : "1");
-  const fresh = () => ({ version: 3, modules: {}, ledger: {}, owned: Object.values(defaults), equipped: defaults.look, badges: {} });
+  const fresh = (date = new Date().toISOString()) => {
+    const data = { version: 3, modules: {}, ledger: {}, owned: Object.values(defaults), equipped: defaults.look, badges: {} };
+    giveStarters(data, defaults.room, date);
+    return data;
+  };
   const item = id => cosmetics.find(entry => entry.id === id);
   const design = data => {
     const saved = { ...defaults, ...data.design };
@@ -96,6 +100,7 @@ const Progression = (() => {
   function upgrade(data, date = new Date().toISOString()) {
     if (data.version === 3) {
       refundRetiredFurniture(data, date);
+      for (const room of data.owned) giveStarters(data, room, date);
       return data;
     }
     if (data.version !== 1 && data.version !== 2) throw new Error("This progress was saved by an unknown Study Hub version.");
@@ -114,6 +119,7 @@ const Progression = (() => {
     data.owned = [...new Set([...data.owned.filter(id => item(id)), ...Object.values(defaults)])];
     data.version = 3;
     refundRetiredFurniture(data, date);
+    for (const room of data.owned) giveStarters(data, room, date);
     return data;
   }
 
@@ -158,14 +164,15 @@ const Progression = (() => {
   }
   const furnitureFor = room => {
     const entry = item(room);
-    return Object.keys(furniture).filter(id => entry?.slot === "room" && (furniture[id].theme ? furniture[id].theme === entry.theme : !entry.shell));
+    // Redrawn rooms take furniture from any finished style, so players can mix and match.
+    return Object.keys(furniture).filter(id => entry?.slot === "room" && (furniture[id].theme ? !!entry.shell : !entry.shell));
   };
   // How many pieces fit in a room at each tier.
-  const capacity = { 1: 6, 2: 10, 3: 16 };
+  const capacity = { 1: 8, 2: 12, 3: 16, 4: 20 };
   const placed = (data, room) => furnitureFor(room).filter(id => Object.hasOwn(data.ledger, `furniture/${room}/${id}`));
   // The floor is a grid of tiles that grows with the room tier. Each piece covers a square of tiles
   // (big pieces 2 × 2, the rest 1 × 1) and pieces never overlap; rugs only block other rugs.
-  const gridSize = { 1: 6, 2: 8, 3: 10 };
+  const gridSize = { 1: 6, 2: 8, 3: 10, 4: 12 };
   const widePiece = /bed|\bcot\b|sofa|couch|chaise|piano|desk|drafting|table|ramp|drums|hammock|treadmill|bench|press|pinball|\btv\b|fence|sideboard|rug|mat\b/;
   function footprint(id) {
     const piece = furniture[id];
@@ -216,9 +223,12 @@ const Progression = (() => {
   }
   function furnish(data, room, id, date) {
     if (item(room)?.slot !== "room" || design(data).room !== room || !furnitureFor(room).includes(id)) return false;
-    const key = `furniture/${room}/${id}`;
-    if (data.ledger[key] || balance(data) < furniture[id].price) return false;
+    if (data.ledger[`furniture/${room}/${id}`] || balance(data) < furniture[id].price) return false;
     if (placed(data, room).length >= capacity[roomTier(data, room)]) return false;
+    return place(data, room, id, date, false);
+  }
+  function place(data, room, id, date, free) {
+    const key = `furniture/${room}/${id}`;
     // Start the new piece on the free tile farthest from everything already in the room,
     // keeping the middle of the floor clear for walking.
     const { n, pieces } = placements(data, room);
@@ -239,8 +249,52 @@ const Progression = (() => {
       if (!best || score > best.score + 1e-9) best = { score, cell };
     }
     if (!best) return false;
-    data.ledger[key] = { delta: -furniture[id].price, xp: 0, date, rulesVersion: rules.version };
+    data.ledger[key] = { delta: free ? 0 : -furniture[id].price, xp: 0, date, rulesVersion: rules.version, ...(free ? { starter: true } : {}) };
     ((data.layout ||= {})[room] ||= {})[id] = center(n, best.cell).map(v => Math.round(v * 1000) / 1000);
+    return true;
+  }
+  // Every redrawn room comes with its own style's bed, desk, chair and lamp. These starter pieces
+  // can be upgraded three times. A starter piece the player had already bought is refunded.
+  const starterRoles = { bed: ["bed", "cot"], desk: ["desk"], chair: ["armchair", "chair", "lounge-chair", "chaise", "beanbag", "sofa", "team-bench"], lamp: ["lamp"] };
+  function startersFor(theme) {
+    const ids = Object.keys(furniture).filter(id => furniture[id].theme === theme);
+    return Object.fromEntries(Object.entries(starterRoles).map(([role, names]) => {
+      const own = names.map(name => `${theme}-${name}`).find(id => ids.includes(id));
+      return [role, own];
+    }).filter(([, id]) => id));
+  }
+  const starterRole = id => {
+    const theme = furniture[id]?.theme;
+    return theme ? Object.entries(startersFor(theme)).find(([, piece]) => piece === id)?.[0] : undefined;
+  };
+  function giveStarters(data, room, date) {
+    const entry = item(room);
+    if (!entry?.shell || !data.owned.includes(room) || data.ledger[`starter/${room}`]) return;
+    data.ledger[`starter/${room}`] = { delta: 0, xp: 0, date, rulesVersion: rules.version };
+    for (const id of Object.values(startersFor(entry.theme))) {
+      const key = `furniture/${room}/${id}`;
+      if (data.ledger[key]) {
+        if (data.ledger[key].delta < 0 && !data.ledger["refund/" + key]) data.ledger["refund/" + key] = { delta: -data.ledger[key].delta, xp: 0, date, rulesVersion: rules.version };
+        continue;
+      }
+      place(data, room, id, date, true);
+    }
+  }
+  // Starter pieces level up from 1 to 4. A level needs its art, so upgrades open theme by theme.
+  const furnitureUpgrades = { 2: { price: 30, level: 2 }, 3: { price: 60, level: 5 }, 4: { price: 100, level: 9 } };
+  const upgradeArt = new Set([]);
+  function pieceLevel(data, room, id) {
+    let level = 1;
+    while (level < 4 && data.ledger[`furniture-level/${room}/${id}/${level + 1}`]) level++;
+    return level;
+  }
+  const canLevel = id => !!starterRole(id) && upgradeArt.has(furniture[id].theme);
+  function upgradeFurniture(data, room, id, date) {
+    if (!placed(data, room).includes(id) || !canLevel(id)) return false;
+    const next = pieceLevel(data, room, id) + 1;
+    const rule = furnitureUpgrades[next];
+    if (!rule || player(data).level < rule.level || balance(data) < rule.price) return false;
+    data.ledger[`furniture-level/${room}/${id}/${next}`] = { delta: -rule.price, xp: 0, date, rulesVersion: rules.version };
     return true;
   }
   // Floor positions are (s, t): s runs from the back corner to the right corner, t from the back corner
@@ -274,7 +328,8 @@ const Progression = (() => {
     return pieces.map(({ id, cell }) => {
       const [s, t] = center(n, cell);
       const manual = data.layout?.[room]?.[id]?.[2] === 1;
-      return [id, { ...furniture[id], s, t, cell, grid: n, flip: flipped(id, s, t, manual), manual }];
+      return [id, { ...furniture[id], s, t, cell, grid: n, flip: flipped(id, s, t, manual), manual, level: pieceLevel(data, room, id),
+        starter: !!data.ledger[`furniture/${room}/${id}`]?.starter }];
     });
   }
   // Turns a piece to face the other way (and back again).
@@ -302,7 +357,10 @@ const Progression = (() => {
     const chosen = design(data);
     const room = chosen.room;
     return { v: 1, l: chosen.look, c: chosen.variant, p: chosen.pet, r: room, t: roomTier(data, room),
-      f: roomFurniture(data, room).map(([id, piece]) => [id, Math.round(piece.s * 100), Math.round(piece.t * 100), ...(piece.manual ? [1] : [])]),
+      f: roomFurniture(data, room).map(([id, piece]) => {
+        const flags = (piece.manual ? 1 : 0) | ((piece.level - 1) << 1);
+        return [id, Math.round(piece.s * 100), Math.round(piece.t * 100), ...(flags ? [flags] : [])];
+      }),
       a: [...new Set(Object.keys(data.badges).map(id => id.split("/").pop()))].filter(kind => awardKinds.includes(kind)),
       lv: player(data).level };
   }
@@ -312,19 +370,22 @@ const Progression = (() => {
     const look = item(share.l), pet = item(share.p), room = item(share.r);
     if (look?.slot !== "look" || pet?.slot !== "pet" || room?.slot !== "room" || !variants.includes(share.c)) bad();
     const tier = share.t;
-    if (!Number.isInteger(tier) || tier < 1 || tier > room.tiers.length) bad();
+    if (!Number.isInteger(tier) || tier < 1 || tier > maxTier(room)) bad();
     const allowed = furnitureFor(room.id);
     if (!Array.isArray(share.f) || share.f.length > capacity[tier]) bad();
     const seen = new Set();
     const pieces = share.f.map(entry => {
-      if (!Array.isArray(entry) || (entry.length !== 3 && !(entry.length === 4 && entry[3] === 1)) || !allowed.includes(entry[0]) || seen.has(entry[0])) bad();
-      const [id, s, t, manual] = entry;
+      if (!Array.isArray(entry) || (entry.length !== 3 && !(entry.length === 4 && Number.isInteger(entry[3]) && entry[3] >= 1 && entry[3] <= 7)) ||
+        !allowed.includes(entry[0]) || seen.has(entry[0])) bad();
+      const [id, s, t, flags = 0] = entry;
+      const level = 1 + (flags >> 1);
+      if (level > 1 && !canLevel(id)) bad();
       if (![s, t].every(v => Number.isInteger(v) && v >= 0 && v <= 100)) bad();
       seen.add(id);
       const n = gridSize[tier] || gridSize[1];
       const cell = cellAt(n, footprint(id), s / 100, t / 100);
       const [cs, ct] = center(n, cell);
-      return [id, { ...furniture[id], s: cs, t: ct, cell, grid: n, flip: flipped(id, cs, ct, manual === 1) }];
+      return [id, { ...furniture[id], s: cs, t: ct, cell, grid: n, flip: flipped(id, cs, ct, (flags & 1) === 1), level }];
     });
     if (!Array.isArray(share.a) || share.a.some(kind => !awardKinds.includes(kind)) || new Set(share.a).size !== share.a.length) bad();
     if (!Number.isInteger(share.lv) || share.lv < 1 || share.lv > 999) bad();
@@ -355,10 +416,13 @@ const Progression = (() => {
   }
 
   // Room upgrades: tier 2 and tier 3 cost credits and need a minimum level.
-  const tierRules = { 2: { price: 60, level: 3 }, 3: { price: 120, level: 7 } };
+  const tierRules = { 2: { price: 60, level: 3 }, 3: { price: 120, level: 7 }, 4: { price: 200, level: 12 } };
+  // The fourth, largest room size opens per theme once its art exists.
+  const fourthTierArt = new Set([]);
+  const maxTier = entry => Math.min(entry?.tiers?.length || 1, entry?.theme && !fourthTierArt.has(entry.theme) ? 3 : 4);
   function roomTier(data, room) {
     let tier = 1;
-    while (tier < (item(room)?.tiers?.length || 1) && data.ledger[`room-tier/${room}/${tier + 1}`]) tier++;
+    while (tier < maxTier(item(room)) && data.ledger[`room-tier/${room}/${tier + 1}`]) tier++;
     return tier;
   }
   function upgradeRoom(data, room, date) {
@@ -366,7 +430,7 @@ const Progression = (() => {
     if (entry?.slot !== "room" || !data.owned.includes(room)) return false;
     const next = roomTier(data, room) + 1;
     const rule = tierRules[next];
-    if (!rule || next > entry.tiers.length || player(data).level < rule.level || balance(data) < rule.price) return false;
+    if (!rule || next > maxTier(entry) || player(data).level < rule.level || balance(data) < rule.price) return false;
     data.ledger[`room-tier/${room}/${next}`] = { delta: -rule.price, xp: 0, date, rulesVersion: rules.version };
     return true;
   }
@@ -605,6 +669,7 @@ const Progression = (() => {
     }
     data.design = { ...design(data), [entry.slot]: id };
     if (entry.slot === "look") data.equipped = id;
+    if (entry.slot === "room") giveStarters(data, id, date);
     return true;
   }
 
@@ -669,6 +734,6 @@ const Progression = (() => {
   }
 
   return { worldOpen, worldMark, collectReward, shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
-    furnish, furnitureFor, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
+    furnish, furnitureFor, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;

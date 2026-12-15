@@ -317,8 +317,10 @@ const StudyUI = (() => {
   function sprites(items, furniture, redraw) {
     const keys = [lookKey(items.look.id, items.variant)];
     if (items.pet.id !== "no-pet") keys.push("pet/" + items.pet.id);
-    for (const [id] of furniture) keys.push("furniture/" + id);
-    return new Map(keys.map(key => [key, image(spritePath(key), redraw)]));
+    const map = new Map(keys.map(key => [key, image(spritePath(key), redraw)]));
+    // Upgraded starter pieces use the art for their level.
+    for (const [id, piece] of furniture) map.set("furniture/" + id, image(piece.level > 1 ? `art/furniture/${id}-${piece.level}.png` : spritePath("furniture/" + id), redraw));
+    return map;
   }
 
   // Earned badges show up on the room's award shelf. Each badge ID ends in the award's art name.
@@ -965,12 +967,21 @@ const StudyUI = (() => {
 
   const shopTabs = { looks: "Styles", pets: "Pets", rooms: "Rooms", decor: "Décor", supplies: "Supplies" };
   const shopSelection = {};
+  // Décor can be browsed by style, so players can mix and match; it starts on the room's own style.
+  let decorStyle = null;
+  const decorStyles = () => [...new Set(Progression.furnitureFor(Progression.design(current).room).map(id => Progression.furniture[id].theme).filter(Boolean))];
+  const styleName = theme => Progression.cosmetics.find(entry => entry.slot === "room" && entry.theme === theme)?.label || theme;
   const shopTier = {};
 
   function shopEntries(tab) {
     if (tab === "supplies") return Object.entries(Progression.powerups).map(([id, item]) => ({ id, ...item, kind: "power" }));
-    if (tab === "decor") return Progression.furnitureFor(Progression.design(current).room)
-      .map(id => ({ id, ...Progression.furniture[id], use: Progression.furniture[id].kind, kind: "furniture" }));
+    if (tab === "decor") {
+      const room = Progression.design(current).room;
+      const styles = decorStyles();
+      const style = styles.includes(decorStyle) ? decorStyle : styles.includes(Progression.item(room)?.theme) ? Progression.item(room).theme : null;
+      return Progression.furnitureFor(room).filter(id => !style || Progression.furniture[id].theme === style)
+        .map(id => ({ id, ...Progression.furniture[id], use: Progression.furniture[id].kind, kind: "furniture" }));
+    }
     const slot = { looks: "look", pets: "pet", rooms: "room" }[tab];
     return Progression.cosmetics.filter(item => item.slot === slot && item.id !== "no-pet").map(item => ({ ...item, kind: "cosmetic" }));
   }
@@ -990,9 +1001,11 @@ const StudyUI = (() => {
       const used = Progression.roomFurniture(current, room).length;
       const tier = Progression.roomTier(current, room);
       const full = used >= Progression.capacity[tier];
-      return installed ? { note: "Installed", action: "Installed", enabled: false, owned: true } :
+      const placedPiece = installed && Progression.roomFurniture(current, room).find(([id]) => id === entry.id)?.[1];
+      return installed ? { note: placedPiece?.starter ? `Starter · Lv ${placedPiece.level}` : placedPiece?.level > 1 ? `Lv ${placedPiece.level}` : "Installed",
+        action: "Installed", enabled: false, owned: true } :
         full ? { note: `${entry.price}`, price: entry.price, enabled: false,
-          action: tier < 3 ? "Room is full · upgrade for more space" : "Room is full" } :
+          action: tier < Progression.maxTier(Progression.item(room)) ? "Room is full · upgrade for more space" : "Room is full" } :
         { note: `${entry.price}`, price: entry.price, action: credits >= entry.price ? `Install · ${entry.price}` : `Need ${entry.price - credits} more`,
           enabled: credits >= entry.price };
     }
@@ -1020,8 +1033,10 @@ const StudyUI = (() => {
     return `<div class="tier-ladder" role="group" aria-label="Room tiers">${tiers.map((name, i) => {
       const tier = i + 1;
       const rule = Progression.tierRules[tier];
-      const note = !current.owned.includes(room.id) ? (tier === 1 ? "Tier 1" : `Tier ${tier} · Lv ${rule.level}`) :
+      const soon = tier > Progression.maxTier(room);
+      const note = soon ? "Coming soon" : !current.owned.includes(room.id) ? (tier === 1 ? "Tier 1" : `Tier ${tier} · Lv ${rule.level}`) :
         tier <= have ? "Unlocked" : `Lv ${rule.level} · ${rule.price}`;
+      if (soon) return `<div class="tile tier is-locked" aria-disabled="true"><span class="tier-soon" aria-hidden="true">?</span><span>${esc(name)}</span><small>${note}</small></div>`;
       return `<button type="button" class="tile tier ${tier <= have && current.owned.includes(room.id) ? "is-owned" : ""}" data-tier="${tier}" aria-pressed="${tier === showing}">
         <img src="${roomArt(room.id, tier)}" alt=""><span>${esc(name)}</span><small>${esc(note)}</small></button>`;
     }).join("")}</div>`;
@@ -1031,7 +1046,7 @@ const StudyUI = (() => {
     const tiers = room.tiers || [];
     if (!current.owned.includes(room.id) || tiers.length < 2) return "";
     const have = Progression.roomTier(current, room.id);
-    if (have >= tiers.length) return `<p class="muted">Fully upgraded.</p>`;
+    if (have >= Progression.maxTier(room)) return `<p class="muted">${have < tiers.length ? `Fully upgraded for now. ${esc(tiers[have])} is coming soon.` : "Fully upgraded."}</p>`;
     const rule = Progression.tierRules[have + 1];
     const player = Progression.player(current);
     const credits = Progression.balance(current);
@@ -1039,6 +1054,24 @@ const StudyUI = (() => {
     const label = player.level < rule.level ? `Reach Level ${rule.level} to upgrade` :
       credits < rule.price ? `Need ${rule.price - credits} more to upgrade` : `Upgrade to ${tiers[have]} · ${rule.price}`;
     return `<button id="room-upgrade" class="${ready ? "" : "secondary"}" ${ready ? "" : "disabled"}>${ready ? coin(18) + " " : ""}${esc(label)}</button>`;
+  }
+
+  // Starter pieces (bed, desk, chair, lamp) level up three times once their upgrade art exists.
+  function pieceUpgrade(entry) {
+    const room = Progression.design(current).room;
+    const piece = Progression.roomFurniture(current, room).find(([id]) => id === entry.id)?.[1];
+    if (!piece || !Progression.starterRole(entry.id)) return "";
+    const dots = [1, 2, 3, 4].map(level => `<span class="${level <= piece.level ? "on" : ""}" aria-hidden="true"></span>`).join("");
+    const head = `<div class="piece-level"><span>Level ${piece.level} of 4</span><span class="level-dots">${dots}</span></div>`;
+    if (piece.level >= 4) return head + `<p class="muted">Fully upgraded.</p>`;
+    if (!Progression.canLevel(entry.id)) return head + `<p class="muted">Upgrades for this piece are coming soon.</p>`;
+    const rule = Progression.furnitureUpgrades[piece.level + 1];
+    const player = Progression.player(current);
+    const credits = Progression.balance(current);
+    const ready = player.level >= rule.level && credits >= rule.price;
+    const label = player.level < rule.level ? `Reach Level ${rule.level} to upgrade` :
+      credits < rule.price ? `Need ${rule.price - credits} more to upgrade` : `Upgrade to level ${piece.level + 1} · ${rule.price}`;
+    return head + `<button id="piece-upgrade" class="${ready ? "" : "secondary"}" ${ready ? "" : "disabled"}>${ready ? coin(18) + " " : ""}${esc(label)}</button>`;
   }
 
   async function shop(requested) {
@@ -1062,7 +1095,10 @@ const StudyUI = (() => {
       <nav class="tabs" aria-label="Shop sections">${Object.entries(shopTabs).map(([key, label]) =>
         `<a href="#shop/${key}" ${key === tab ? 'aria-current="page"' : ""}>${label}</a>`).join("")}</nav>
       ${tab === "decor" ? `<p class="muted">Furniture goes in your equipped room: <strong>${esc(Progression.item(equipped.room).label)}</strong>.
-        ${Progression.roomFurniture(current, equipped.room).length} of ${Progression.capacity[Progression.roomTier(current, equipped.room)]} spots used. Bigger tiers hold more.</p>` : ""}
+        ${Progression.roomFurniture(current, equipped.room).length} of ${Progression.capacity[Progression.roomTier(current, equipped.room)]} spots used. Bigger tiers hold more.</p>
+        ${decorStyles().length > 1 ? `<div class="style-picker" role="group" aria-label="Furniture style">${decorStyles().map(theme =>
+          `<button type="button" class="chip" data-style="${theme}" aria-pressed="${entries[0] && Progression.furniture[entries[0].id]?.theme === theme}">${esc(styleName(theme))}</button>`).join("")}</div>
+          <p class="muted small">Mix and match: furniture from any style fits your room.</p>` : ""}` : ""}
       <section class="shop-preview">
         ${scenic ? `<div class="studio-scene small"><canvas width="720" height="600" aria-hidden="true"></canvas></div>` :
           `<div class="supply-art"><img src="${entryImage(selected)}" alt=""></div>`}
@@ -1075,6 +1111,7 @@ const StudyUI = (() => {
           ${tab === "rooms" ? tierLadder(selected) : ""}
           <button id="shop-action" ${state.enabled ? "" : "disabled"}>${state.price && state.enabled ? coin(18) + " " : ""}${esc(state.action)}</button>
           ${tab === "rooms" ? upgradeButton(selected) : ""}
+          ${tab === "decor" ? pieceUpgrade(selected) : ""}
           <p id="save-status" role="status"></p>
         </div>
       </section>
@@ -1104,6 +1141,19 @@ const StudyUI = (() => {
       redraw();
     }
     app.querySelectorAll("[data-variant]").forEach(button => { button.onclick = () => chooseVariant(button.dataset.variant, () => shop(tab)); });
+    app.querySelectorAll("[data-style]").forEach(button => {
+      button.onclick = () => { decorStyle = button.dataset.style; delete shopSelection.decor; shop(tab); };
+    });
+    const pieceButton = app.querySelector("#piece-upgrade");
+    if (pieceButton) pieceButton.onclick = async () => {
+      pieceButton.disabled = true;
+      try {
+        await update(data => { if (!Progression.upgradeFurniture(data, Progression.design(data).room, selected.id, now())) throw new Error("This upgrade is not available yet."); });
+        await shop(tab);
+        const status = document.querySelector("#save-status");
+        if (status) status.textContent = `${selected.label} upgraded! Visit your room to see it.`;
+      } catch (error) { warning(error); }
+    };
     app.querySelectorAll("[data-tier]").forEach(button => {
       button.onclick = () => {
         shopTier[selected.id] = Number(button.dataset.tier);

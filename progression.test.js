@@ -163,28 +163,36 @@ assert.equal(P.buy(shopper, "witchcore", day1), true);
 
 // Furniture belongs to the equipped room. Redrawn rooms use their theme's set; older rooms use the generic pieces.
 shopper.ledger.topup = { delta: 100, xp: 0, date: day1 };
-assert(P.furnitureFor("room-cottagecore").every(id => id.startsWith("cottagecore-")));
+// Redrawn rooms mix and match: any finished style's furniture fits.
+assert(P.furnitureFor("room-cottagecore").includes("cottagecore-bed") && P.furnitureFor("room-cottagecore").includes("goth-piano"));
+assert(P.furnitureFor("room-cottagecore").every(id => P.furniture[id].theme));
 assert(P.furnitureFor("room-gamer").includes("lamp"));
 assert(!P.furnish(shopper, "room-cottagecore", "lamp", day1), "generic pieces do not fit redrawn rooms");
-assert(P.furnish(shopper, "room-cottagecore", "cottagecore-lamp", day1));
-assert(!P.furnish(shopper, "room-cottagecore", "cottagecore-lamp", day1));
+// Every redrawn room starts with its own bed, desk, chair and lamp, free.
+const starterIds = ["cottagecore-bed", "cottagecore-desk", "cottagecore-armchair", "cottagecore-lamp"];
+assert.deepEqual(P.roomFurniture(shopper, "room-cottagecore").map(([id]) => id).sort(), [...starterIds].sort());
+assert(P.roomFurniture(shopper, "room-cottagecore").every(([, piece]) => piece.starter && piece.level === 1));
+assert(!P.furnish(shopper, "room-cottagecore", "cottagecore-lamp", day1), "already in the room");
+assert(P.furnish(shopper, "room-cottagecore", "goth-rose", day1), "styles mix and match");
 assert(!P.furnish(shopper, "room-light-academia", "planter", day1));
-assert.deepEqual(P.roomFurniture(shopper, "room-cottagecore").map(([id]) => id), ["cottagecore-lamp"]);
-assert.equal(P.roomFurniture(shopper, "room-light-academia").length, 0);
 for (const id of P.furnitureFor("room-cottagecore")) assert(fs.existsSync(`art/furniture/${id}.png`), "missing art for " + id);
 // Players can move furniture; positions are saved per room and kept on the floor.
-assert.equal(P.moveFurniture(shopper, "room-cottagecore", "cottagecore-lamp", .5, .95), true);
-// Pieces snap to the floor tiles: a 1 × 1 lamp in the 6 × 6 tier-1 room lands on a tile center.
-assert.deepEqual(shopper.layout["room-cottagecore"]["cottagecore-lamp"], [.583, .917]);
-assert.equal(P.roomFurniture(shopper, "room-cottagecore")[0][1].t, 11 / 12);
-assert.equal(P.moveFurniture(shopper, "room-cottagecore", "cottagecore-bed", .5, .5), false, "only placed pieces move");
-assert.equal(P.moveFurniture(shopper, "room-cottagecore", "cottagecore-lamp", 2, .5), false);
+const roseSpot = P.roomFurniture(shopper, "room-cottagecore").find(([id]) => id === "goth-rose")[1];
+assert.equal(P.moveFurniture(shopper, "room-cottagecore", "goth-rose", .5, .5), true);
+// Pieces snap to the floor tiles: a 1 × 1 piece in the 6 × 6 tier-1 room lands on a tile center.
+assert.deepEqual(shopper.layout["room-cottagecore"]["goth-rose"], [.583, .583]);
+assert.equal(P.roomFurniture(shopper, "room-cottagecore").find(([id]) => id === "goth-rose")[1].t, 7 / 12);
+assert(roseSpot);
+assert.equal(P.moveFurniture(shopper, "room-cottagecore", "cottagecore-stove", .5, .5), false, "only placed pieces move");
+assert.equal(P.moveFurniture(shopper, "room-cottagecore", "goth-rose", 2, .5), false);
 assert.throws(() => P.validateBackup({ ...shopper, layout: { "room-cottagecore": { "cottagecore-lamp": [5, 1] } } }));
 assert.equal(P.capacity[1] < P.capacity[2] && P.capacity[2] < P.capacity[3], true);
 // Grid rules: pieces never overlap, a blocked move is refused, and new pieces spread out.
 const decorator = P.fresh();
 decorator.ledger.seed = { delta: 1000, xp: 0, date: day1 };
-for (const id of P.furnitureFor("room-cottagecore").slice(0, 6)) assert(P.furnish(decorator, "room-cottagecore", id, day1), "furnish " + id);
+const extras = P.furnitureFor("room-cottagecore").filter(id => id.startsWith("cottagecore-") && !P.starterRole(id)).slice(0, 4);
+for (const id of extras) assert(P.furnish(decorator, "room-cottagecore", id, day1), "furnish " + id);
+assert.equal(P.furnish(decorator, "room-cottagecore", "goth-rose", day1), false, "tier 1 holds 8 pieces, starters included");
 const covered = pieces => pieces.filter(([, p]) => !p.floor).flatMap(([, p]) => {
   const tiles = [];
   for (let i = 0; i < p.cell.size; i++) for (let j = 0; j < p.cell.size; j++) tiles.push(`${p.cell.i + i},${p.cell.j + j}`);
@@ -200,7 +208,7 @@ assert.equal(P.roomFurniture(decorator, "room-cottagecore").find(([id]) => id ==
 const quadrants = new Set(P.roomFurniture(decorator, "room-cottagecore").filter(([, p]) => !p.floor).map(([, p]) => `${p.s > .5}${p.t > .5}`));
 assert(quadrants.size >= 3, "new furniture spreads around the room");
 // Overlapping saves (from before the grid) are pulled apart onto free tiles.
-decorator.layout["room-cottagecore"] = Object.fromEntries(P.furnitureFor("room-cottagecore").slice(0, 6).map(id => [id, [.2, .2]]));
+decorator.layout["room-cottagecore"] = Object.fromEntries([...starterIds, ...extras].map(id => [id, [.2, .2]]));
 const untangled = covered(P.roomFurniture(decorator, "room-cottagecore"));
 assert.equal(new Set(untangled).size, untangled.length);
 assert.equal(P.gridFor(decorator, "room-cottagecore"), 6);
@@ -208,8 +216,8 @@ assert.equal(P.gridFor(decorator, "room-cottagecore"), 6);
 // stands by the right wall, an armchair (drawn for the right wall) flips by the left wall.
 const facingRoom = P.fresh();
 facingRoom.ledger.seed = { delta: 1000, xp: 0, date: day1 };
-P.furnish(facingRoom, "room-cottagecore", "cottagecore-bed", day1);
-P.furnish(facingRoom, "room-cottagecore", "cottagecore-armchair", day1);
+for (const key of Object.keys(facingRoom.ledger)) if (/cottagecore-(desk|lamp)$/.test(key)) delete facingRoom.ledger[key];
+delete facingRoom.layout;
 P.furnish(facingRoom, "room-cottagecore", "cottagecore-fern", day1);
 const pieceIn = id => P.roomFurniture(facingRoom, "room-cottagecore").find(([piece]) => piece === id)[1];
 assert.equal(P.facing("cottagecore-bed"), "R");
@@ -271,8 +279,10 @@ const moved = P.validateBackup(JSON.parse(JSON.stringify(v2)));
 assert.equal(moved.version, 3);
 assert.deepEqual(P.design(moved), { look: "hacker", variant: "2", pet: "no-pet", room: "room-light-academia" });
 assert(moved.owned.includes("room-cottagecore") && moved.owned.includes("room-light-academia"));
-// Light Academia now has its own furniture set, so the generic lamp bought for it is refunded.
-assert.deepEqual(P.roomFurniture(moved, "room-light-academia").map(([id]) => id), []);
+// Light Academia now has its own furniture set: the generic lamp bought for it is refunded and the
+// room gets its free starter pieces.
+assert.deepEqual(P.roomFurniture(moved, "room-light-academia").map(([id]) => id).sort(),
+  ["light-academia-armchair", "light-academia-bed", "light-academia-desk", "light-academia-lamp"]);
 assert.equal(P.balance(moved), 150);
 
 // Power-ups.
@@ -356,11 +366,14 @@ assert.equal(visit.look.id, "skater");
 assert.equal(visit.variant, "2");
 assert.equal(visit.room.id, "room-cottagecore");
 assert.equal(visit.level, 4);
-assert.deepEqual(visit.pieces.map(([id]) => id), ["cottagecore-bed", "cottagecore-lamp"]);
-assert.deepEqual([visit.pieces[1][1].s, visit.pieces[1][1].t], [.25, .75], "visitors see pieces on the same tiles");
+assert.deepEqual(visit.pieces.map(([id]) => id).sort(), ["cottagecore-armchair", "cottagecore-bed", "cottagecore-desk", "cottagecore-lamp"]);
+const sharedLamp = visit.pieces.find(([id]) => id === "cottagecore-lamp")[1];
+const hostLamp = P.roomFurniture(host, "room-cottagecore").find(([id]) => id === "cottagecore-lamp")[1];
+assert.deepEqual([sharedLamp.s, sharedLamp.t], [hostLamp.s, hostLamp.t], "visitors see pieces on the same tiles");
 assert.deepEqual(visit.awards, ["first-session", "boss"]);
 for (const broken of [{ ...shared, v: 2 }, { ...shared, l: "nobody" }, { ...shared, r: "room-gamer", f: shared.f }, { ...shared, t: 4 },
-  { ...shared, f: [["lamp", 50, 50]] }, { ...shared, f: [["cottagecore-bed", 500, 50]] }, { ...shared, f: Array(7).fill(["cottagecore-bed", 1, 1]) },
+  { ...shared, f: [["lamp", 50, 50]] }, { ...shared, f: [["cottagecore-bed", 500, 50]] }, { ...shared, f: Array(9).fill(["cottagecore-bed", 1, 1]) },
+  { ...shared, f: [["cottagecore-bed", 50, 50, 5]] }, { ...shared, f: [["cottagecore-bed", 50, 50, 9]] },
   { ...shared, a: ["hacked"] }, { ...shared, lv: -1 }, null, "text"]) {
   assert.throws(() => P.readShare(broken), /not valid/);
 }
@@ -384,3 +397,58 @@ for (const [id, piece] of Object.entries(P.furniture).filter(([, piece]) => piec
 for (const room of P.cosmetics.filter(entry => entry.slot === "room" && entry.theme && entry.theme !== "cottagecore")) {
   assert(fs.existsSync(`art/awards/shelf-${room.theme}.png`), "missing shelf for " + room.theme);
 }
+
+// Buying a redrawn room brings its starter kit; a starter piece bought before kits existed is refunded.
+const kitBuyer = P.fresh();
+kitBuyer.ledger.seed = { delta: 200, xp: 0, date: day1 };
+assert(P.buy(kitBuyer, "room-goth", day1));
+assert.deepEqual(P.roomFurniture(kitBuyer, "room-goth").map(([id]) => id).sort(), ["goth-bed", "goth-chaise", "goth-desk", "goth-lamp"]);
+assert.equal(P.balance(kitBuyer), 140, "the kit is free");
+const oldBuyer = P.fresh();
+for (const key of Object.keys(oldBuyer.ledger)) delete oldBuyer.ledger[key];
+oldBuyer.ledger.seed = { delta: 100, xp: 0, date: day1 };
+oldBuyer.ledger["furniture/room-cottagecore/cottagecore-bed"] = { delta: -40, xp: 0, date: day1 };
+P.upgrade(oldBuyer);
+P.upgrade(oldBuyer);
+assert.equal(P.balance(oldBuyer), 100, "the bed they paid for is refunded once");
+assert.equal(P.roomFurniture(oldBuyer, "room-cottagecore").length, 4);
+for (const theme of P.cosmetics.filter(entry => entry.slot === "room" && entry.shell).map(entry => entry.theme)) {
+  assert.deepEqual(Object.keys(P.startersFor(theme)).sort(), ["bed", "chair", "desk", "lamp"], "full starter kit for " + theme);
+}
+
+// Starter pieces upgrade three times (levels 2-4), each needing a player level and credits, once the art exists.
+const leveler = P.fresh();
+leveler.ledger.seed = { delta: 500, xp: P.levelStart(9), date: day1 };
+assert.equal(P.upgradeFurniture(leveler, "room-cottagecore", "cottagecore-bed", day1), false, "no upgrade art yet");
+P.upgradeArt.add("cottagecore");
+assert.equal(P.upgradeFurniture(leveler, "room-cottagecore", "cottagecore-stove", day1), false, "only starter pieces level up");
+for (const level of [2, 3, 4]) {
+  assert(P.upgradeFurniture(leveler, "room-cottagecore", "cottagecore-bed", day1), "level " + level);
+  assert.equal(P.pieceLevel(leveler, "room-cottagecore", "cottagecore-bed"), level);
+}
+assert.equal(P.upgradeFurniture(leveler, "room-cottagecore", "cottagecore-bed", day1), false, "level 4 is the top");
+assert.equal(P.balance(leveler), 500 - 30 - 60 - 100);
+const leveledShare = P.readShare(JSON.parse(JSON.stringify(P.shareRoom(leveler))));
+assert.equal(leveledShare.pieces.find(([id]) => id === "cottagecore-bed")[1].level, 4, "visitors see upgraded pieces");
+const lowLevel = P.fresh();
+lowLevel.ledger.seed = { delta: 500, xp: P.levelStart(2), date: day1 };
+assert(P.upgradeFurniture(lowLevel, "room-cottagecore", "cottagecore-desk", day1));
+assert.equal(P.upgradeFurniture(lowLevel, "room-cottagecore", "cottagecore-desk", day1), false, "level 3 needs player level 5");
+P.upgradeArt.delete("cottagecore");
+for (const theme of P.upgradeArt) for (const id of Object.values(P.startersFor(theme))) for (const level of [2, 3, 4]) {
+  assert(fs.existsSync(`art/furniture/${id}-${level}.png`), `missing upgrade art ${id}-${level}`);
+}
+
+// Rooms have a fourth size once its art exists, at player level 12.
+const mansion = P.fresh();
+mansion.ledger.seed = { delta: 1000, xp: P.levelStart(12), date: day1 };
+for (const tier of [2, 3]) assert(P.upgradeRoom(mansion, "room-cottagecore", day1), "tier " + tier);
+assert.equal(P.upgradeRoom(mansion, "room-cottagecore", day1), false, "no tier 4 art yet");
+P.fourthTierArt.add("cottagecore");
+assert(P.upgradeRoom(mansion, "room-cottagecore", day1));
+assert.equal(P.roomTier(mansion, "room-cottagecore"), 4);
+assert.equal(P.gridFor(mansion, "room-cottagecore"), 12);
+P.fourthTierArt.delete("cottagecore");
+for (const theme of P.fourthTierArt) assert(fs.existsSync(`art/rooms/${theme}-4.png`), "missing tier 4 art for " + theme);
+for (const room of P.cosmetics.filter(entry => entry.slot === "room" && entry.theme)) assert.equal(room.tiers.length, 4, "four tier names for " + room.id);
+console.log("Starter kits, furniture upgrades, mix and match and tier 4 checks passed.");

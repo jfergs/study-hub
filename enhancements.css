@@ -362,3 +362,16 @@ fieldset { min-width: 0; }
 .dock a { font-size: .95rem; }
 .collection h3 { margin: 0 0 .25rem; }
 .collection p { margin: 0 0 .3rem; }
+
+/* Décor style picker and furniture levels */
+.style-picker { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0 .2rem; }
+.style-picker .chip { min-height: 36px; padding: .25rem .7rem; font-size: 1.05rem; background: var(--paper); color: var(--ink);
+  border: 2px solid var(--frame); border-radius: 999px; box-shadow: none; width: auto; }
+.style-picker .chip[aria-pressed="true"] { background: var(--wood-dark, #5b3a22); color: #ffe2a6; border-color: #e69d45; }
+p.small { font-size: .9rem; margin-top: 0; }
+.piece-level { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .4rem 0; font-family: var(--pixel); font-size: 1.2rem; }
+.level-dots { display: flex; gap: 4px; }
+.level-dots span { width: 14px; height: 14px; border: 2px solid var(--frame); background: var(--paper); transform: rotate(45deg); }
+.level-dots span.on { background: #e6a93f; border-color: #8a5a34; }
+.tier-soon { display: grid; place-items: center; width: 100%; aspect-ratio: 1.2; font-family: var(--pixel); font-size: 2.4rem; color: var(--muted);
+  background: var(--paper); border: 2px dashed var(--frame); border-radius: 4px; }

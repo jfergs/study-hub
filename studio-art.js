@@ -15,7 +15,7 @@ const StudioArt = (() => {
   const limits = { min: .12, max: .9 };
 
   // Bigger rooms (higher tiers) show more floor, so people and furniture look smaller in them.
-  const tierScale = { 1: .3, 2: .26, 3: .22 };
+  const tierScale = { 1: .3, 2: .26, 3: .22, 4: .19 };
   const hits = new WeakMap();
   function layout(roomId, image, tier = 1, shell = false) {
     const w = ready(image) ? image.naturalWidth : 300;
