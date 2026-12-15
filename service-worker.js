@@ -1,6 +1,6 @@
-const CACHE = "study-hub-v31";
-const CORE = ["./", "./index.html", "./styles.css?v=31", "./enhancements.css?v=31", "./app.js?v=31",
-  "./progression.js?v=31", "./studio-art.js?v=31", "./room-life.js?v=31", "./study-ui.js?v=31", "./content/guides.js?v=31", "./content/world.js?v=31", "./manifest.webmanifest",
+const CACHE = "study-hub-v32";
+const CORE = ["./", "./index.html", "./styles.css?v=32", "./enhancements.css?v=32", "./app.js?v=32",
+  "./progression.js?v=32", "./studio-art.js?v=32", "./room-life.js?v=32", "./study-ui.js?v=32", "./content/guides.js?v=32", "./content/world.js?v=32", "./manifest.webmanifest",
   "./icons/icon.svg", "./icons/nav-room.svg", "./icons/nav-study.svg", "./icons/nav-quest.svg", "./icons/nav-shop.svg",
   "./icons/nav-stats.svg", "./icons/nav-town.svg", "./fonts/jersey-15-latin-400-normal.woff2"];
 const ART = [
@@ -281,7 +281,8 @@ const ART = [
   "./art/rooms/witchcore-3.png",
   "./art/rooms/y2k-1.png",
   "./art/rooms/y2k-2.png",
-  "./art/rooms/y2k-3.png"
+  "./art/rooms/y2k-3.png",
+  "./art/layers.json"
 ];
 const urlFor = path => new URL(path, self.registration.scope).href;
 const art = new Set(ART.map(urlFor));

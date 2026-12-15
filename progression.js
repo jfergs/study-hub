@@ -145,6 +145,21 @@ const Progression = (() => {
     data.design = hair === "own" ? rest : { ...rest, hair };
     return true;
   }
+  // Test mode: a separate profile with everything unlocked (all styles, pets and rooms owned, level 20,
+  // plenty of credits, every award) for trying the app out. It never touches the real profile.
+  // The code that opens it is kept only as a SHA-256 hash.
+  const testCodeHash = "e115de84a2e1184453fbbb07f5163369aa85b688e27984508f9722824320675a";
+  function testProfile(date = new Date().toISOString()) {
+    const data = fresh(date);
+    data.testMode = true;
+    data.ledger["test/credits"] = { delta: 1000000, xp: levelStart(20), date };
+    data.owned = [...new Set([...data.owned, ...cosmetics.map(entry => entry.id)])];
+    for (const kind of ["first-session", "ten", "unstoppable", "century", "redemption", "campaign", "boss", "perfect", "champion"]) {
+      data.badges["us-civics-federalism/" + kind] = { label: kind, date };
+    }
+    for (const room of data.owned) giveStarters(data, room, date);
+    return data;
+  }
   function setVariant(data, variant) {
     if (!variants.includes(variant)) return false;
     data.design = { ...design(data), variant };
@@ -818,6 +833,6 @@ const Progression = (() => {
   }
 
   return { worldOpen, worldMark, collectReward, shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
-    furnish, furnitureFor, poses, poseArt, wildCards, backArt, hairStyles, layeredLooks, setHair, petUpgrades, petArt, petLevel, upgradePet, outfitUpgrades, outfitArt, lookLevel, upgradeOutfit, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
+    furnish, furnitureFor, testCodeHash, testProfile, poses, poseArt, wildCards, backArt, hairStyles, layeredLooks, setHair, petUpgrades, petArt, petLevel, upgradePet, outfitUpgrades, outfitArt, lookLevel, upgradeOutfit, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;

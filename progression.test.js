@@ -514,3 +514,15 @@ for (const look of P.poseArt) for (const v of P.variants) for (const pose of P.p
   assert(fs.existsSync(`art/looks/${look}-${v}${level}-${pose}.png`), `missing pose ${look}-${v}${level}-${pose}`);
 }
 console.log("Activity pose checks passed.");
+
+// Test mode: everything owned and affordable in its own profile; the code is only stored as a hash.
+const tester = P.testProfile(day1);
+assert(tester.testMode);
+assert(P.cosmetics.every(entry => tester.owned.includes(entry.id)), "everything is owned");
+assert(P.player(tester).level >= 20);
+assert(P.balance(tester) >= 1000000);
+assert(P.buy(tester, "room-regency", day1) && P.buy(tester, "supreme-court", day1), "even badge rooms are available");
+assert(P.upgradeRoom(tester, "room-regency", day1) && P.upgradeRoom(tester, "room-regency", day1));
+assert.equal(P.roomFurniture(tester, "room-regency").length, 0, "rooms without redrawn art have no starter kit");
+assert.equal(P.testCodeHash.length, 64);
+console.log("Test mode checks passed.");

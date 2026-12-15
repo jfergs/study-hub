@@ -95,12 +95,16 @@ const StudyUI = (() => {
     });
   }
 
+  // Test mode keeps its own profile so real progress is never touched.
+  const testMode = () => { try { return localStorage.getItem("study-hub:mode") === "test"; } catch { return false; } };
+  const profileKey = () => testMode() ? "tester" : "learner";
   async function update(change = () => {}) {
     const db = await open();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("profile", "readwrite");
       const store = transaction.objectStore("profile");
-      const request = store.get("learner");
+      const key = profileKey();
+      const request = store.get(key);
       let data;
       let result;
       let failure;
@@ -112,7 +116,7 @@ const StudyUI = (() => {
       };
       request.onsuccess = () => {
         try {
-          data = Progression.upgrade(request.result || Progression.fresh(), now());
+          data = Progression.upgrade(request.result || (key === "tester" ? Progression.testProfile(now()) : Progression.fresh()), now());
           for (const g of guides) {
             if (data.modules[g.id]) continue;
             try {
@@ -123,7 +127,7 @@ const StudyUI = (() => {
             }
           }
           result = change(data);
-          store.put(data, "learner");
+          store.put(data, key);
         } catch (error) {
           failure = error;
           transaction.abort();
@@ -132,7 +136,24 @@ const StudyUI = (() => {
     });
   }
 
+  function renderTestBadge() {
+    let badge = document.querySelector("#test-badge");
+    if (!testMode()) { badge?.remove(); document.body.classList.remove("test-mode"); return; }
+    document.body.classList.add("test-mode");
+    if (!badge) {
+      badge = document.createElement("div");
+      badge.id = "test-badge";
+      badge.innerHTML = `<span>TEST MODE · everything unlocked</span><button type="button">Exit</button>`;
+      badge.querySelector("button").onclick = () => {
+        try { localStorage.removeItem("study-hub:mode"); } catch {}
+        location.hash = "#profile";
+        location.reload();
+      };
+      document.body.append(badge);
+    }
+  }
   function renderHud() {
+    renderTestBadge();
     const player = Progression.player(current);
     document.querySelector("#credit-total").textContent = Progression.balance(current);
     document.querySelector("#hud-level").textContent = "LVL " + player.level;
@@ -1338,17 +1359,38 @@ const StudyUI = (() => {
       <p>Safari and the Home Screen app keep separate progress. Export a backup to move progress or recover it later. Keep the file private.</p>
       <div class="actions"><button id="export">Export backup</button><button id="persist" class="secondary">Keep progress on this device</button></div>
       <p><label>Restore from backup <input id="import" type="file" accept=".json,application/json"></label></p>
-      <p id="save-status" role="status"></p></section>`;
+      <p id="save-status" role="status"></p></section>
+      <details class="code-box"><summary>Have a code?</summary>
+        <form id="code-form" class="visit-row"><label class="sr-only" for="code-input">Code</label>
+          <input id="code-input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter code"><button class="secondary">Enter</button></form>
+        <p id="code-status" role="status"></p></details>`;
   }
 
+  async function sha256(text) {
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
   function bindBackups() {
+    const codeForm = app.querySelector("#code-form");
+    if (codeForm) codeForm.onsubmit = async event => {
+      event.preventDefault();
+      const status = app.querySelector("#code-status");
+      const code = app.querySelector("#code-input").value.trim().toUpperCase();
+      try {
+        if (code && await sha256(code) === Progression.testCodeHash) {
+          localStorage.setItem("study-hub:mode", "test");
+          location.hash = "#profile";
+          location.reload();
+        } else status.textContent = "That code didn't work.";
+      } catch { status.textContent = "Codes need a secure (https) connection."; }
+    };
     app.querySelector("#export").onclick = async () => {
       try {
         await update();
         const url = URL.createObjectURL(new Blob([JSON.stringify(current)], { type: "application/json" }));
         const link = document.createElement("a");
         link.href = url;
-        link.download = "study-hub-backup.json";
+        link.download = testMode() ? "study-hub-test-profile.json" : "study-hub-backup.json";
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 30000);
       } catch (failure) { warning(failure); }
