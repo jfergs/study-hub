@@ -14,6 +14,55 @@ const StudyUI = (() => {
   const thumb = entry => entry.slot === "look" ? spritePath(myLook(entry.id, Progression.design(current).variant)) :
     entry.slot === "pet" ? (entry.id === "no-pet" ? "" : spritePath("pet/" + entry.id)) : roomArt(entry.id, Progression.roomTier(current, entry.id));
   const images = new Map();
+  // Layered characters: a hairless body plus a hair layer, lined up on the head. art/layers.json holds,
+  // for every body and hairstyle, the head's center x, top y and width in that image's pixels.
+  let layers = null;
+  fetch("art/layers.json").then(response => response.ok ? response.json() : null).then(data => { layers = data; }).catch(() => {});
+  const composites = new Map();
+  function character(look, variant, level, hair, onload) {
+    const plain = image(spritePath(lookKey(look, variant, level)), onload);
+    if (!hair || !layers || !Progression.layeredLooks.has(look)) return plain;
+    const bodyName = `${look}-${variant}${level > 1 ? "-" + level : ""}-body`;
+    const bodyAnchor = layers.bodies?.[bodyName];
+    const hairAnchor = layers.hair?.[hair];
+    if (!bodyAnchor || !hairAnchor) return plain;
+    const key = bodyName + "+" + hair;
+    if (composites.has(key)) {
+      const ready = composites.get(key);
+      if (!(ready.complete && ready.naturalWidth) && onload) ready.addEventListener("load", onload, { once: true });
+      return ready;
+    }
+    const result = new Image();
+    composites.set(key, result);
+    if (onload) result.addEventListener("load", onload, { once: true });
+    const body = image(`art/looks/${bodyName}.png`);
+    const strands = image(`art/hair/${hair}.png`);
+    const build = () => {
+      if (!(body.complete && body.naturalWidth && strands.complete && strands.naturalWidth)) return;
+      const [bx, btop, bw] = bodyAnchor;
+      const [hx, htop, hw] = hairAnchor;
+      const k = bw / hw;
+      const hairX = bx - hx * k, hairY = btop - htop * k, hairW = strands.naturalWidth * k, hairH = strands.naturalHeight * k;
+      const left = Math.min(0, hairX), top = Math.min(0, hairY);
+      const right = Math.max(body.naturalWidth, hairX + hairW), bottom = Math.max(body.naturalHeight, hairY + hairH);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(right - left);
+      canvas.height = Math.ceil(bottom - top);
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(body, -left, -top);
+      ctx.drawImage(strands, hairX - left, hairY - top, hairW, hairH);
+      result.src = canvas.toDataURL();
+    };
+    body.addEventListener("load", build, { once: true });
+    strands.addEventListener("load", build, { once: true });
+    build();
+    // Until the layers load, show the character with their own hair.
+    return result.complete && result.naturalWidth ? result : plain;
+  }
+  const myCharacter = (look, variant, onload) =>
+    character(look, variant, Progression.lookLevel(current, look), Progression.design(current).hair, onload);
+
   function image(path, onload) {
     let picture = images.get(path);
     if (!picture) {
@@ -89,7 +138,7 @@ const StudyUI = (() => {
     document.querySelector("#hud-xp").style.width = Math.round(player.into / player.needed * 100) + "%";
     const canvas = document.querySelector("#hud-portrait");
     const equipped = Progression.design(current);
-    const look = image(spritePath(myLook(equipped.look, equipped.variant)), () => StudioArt.portrait(canvas, look));
+    const look = myCharacter(equipped.look, equipped.variant, () => StudioArt.portrait(canvas, myCharacter(equipped.look, equipped.variant)));
     StudioArt.portrait(canvas, look);
   }
 
@@ -317,11 +366,15 @@ const StudyUI = (() => {
   }
 
   function sprites(items, furniture, redraw) {
-    const keys = items.pet.id !== "no-pet" ? ["pet/" + items.pet.id] : [];
-    const map = new Map(keys.map(key => [key, image(spritePath(key), redraw)]));
+    const map = new Map();
+    if (items.pet.id !== "no-pet") {
+      const petLv = items.petLevel ?? Progression.petLevel(current, items.pet.id);
+      map.set("pet/" + items.pet.id, image(petLv > 1 ? `art/pets/${items.pet.id}-${petLv}.png` : spritePath("pet/" + items.pet.id), redraw));
+    }
     // The scene looks the character up by style and character; the art follows the outfit level.
     const outfit = items.outfit ?? Progression.lookLevel(current, items.look.id);
-    map.set(lookKey(items.look.id, items.variant), image(spritePath(lookKey(items.look.id, items.variant, outfit)), redraw));
+    const hair = items.hair !== undefined ? items.hair : Progression.design(current).hair;
+    map.set(lookKey(items.look.id, items.variant), character(items.look.id, items.variant, outfit, hair === "own" ? undefined : hair, redraw));
     // Upgraded starter pieces use the art for their level.
     for (const [id, piece] of furniture) map.set("furniture/" + id, image(piece.level > 1 ? `art/furniture/${id}-${piece.level}.png` : spritePath("furniture/" + id), redraw));
     return map;
@@ -438,6 +491,11 @@ const StudyUI = (() => {
       <h2 class="section-title">Your style</h2>
       <div class="tile-grid">${owned("look").map(tile).join("")}
         <a class="tile tile-more" href="#shop/looks"><img src="art/icons/coins.png" alt=""><span>More styles</span><small>Shop</small></a></div>
+      ${Progression.hairStyles.length && Progression.layeredLooks.has(items.look.id) ? `<h2 class="section-title">Hair</h2>
+        <div class="tile-grid hair-grid" role="group" aria-label="Choose a hairstyle">
+          <button type="button" class="tile" data-hair="own" aria-pressed="${!Progression.design(current).hair}"><span class="tier-soon" aria-hidden="true">★</span><span>Original</span></button>
+          ${Progression.hairStyles.map(style => `<button type="button" class="tile" data-hair="${style.id}" aria-pressed="${Progression.design(current).hair === style.id}">
+            <img src="art/hair/${style.id}.png" alt=""><span>${esc(style.label)}</span></button>`).join("")}</div>` : ""}
       <h2 class="section-title">Pick your ${esc(items.look.label)} character</h2>
       ${variantPicker(items.look.id, items.variant)}
       <h2 class="section-title">Pets</h2>
@@ -455,7 +513,7 @@ const StudyUI = (() => {
       <p id="save-status" role="status">${Object.values(current.modules).some(m => m.legacyWarning) ? "Some older progress could not be read. The original browser record was kept." : ""}</p>`;
     if (error) warning(error);
     const portrait = app.querySelector("#player-portrait");
-    const lookImage = image(spritePath(myLook(items.look.id, items.variant)), () => StudioArt.portrait(portrait, lookImage));
+    const lookImage = myCharacter(items.look.id, items.variant, () => StudioArt.portrait(portrait, myCharacter(items.look.id, items.variant)));
     StudioArt.portrait(portrait, lookImage);
 
     const scene = app.querySelector("#studio-preview");
@@ -649,6 +707,15 @@ const StudyUI = (() => {
     navButtons.forEach(button => { button.disabled = closeup; });
     requestAnimationFrame(tick);
     app.querySelectorAll("[data-variant]").forEach(button => { button.onclick = () => chooseVariant(button.dataset.variant, profile); });
+    app.querySelectorAll("[data-hair]").forEach(button => {
+      button.onclick = async () => {
+        try {
+          await update(data => { if (!Progression.setHair(data, button.dataset.hair)) throw new Error("That hairstyle is not available."); });
+          await profile();
+          app.querySelector(`[data-hair="${button.dataset.hair}"]`)?.focus();
+        } catch (failure) { warning(failure); }
+      };
+    });
     app.querySelector("#share-room").onclick = async () => {
       const status = app.querySelector("#share-status");
       try {
@@ -726,7 +793,7 @@ const StudyUI = (() => {
       return;
     }
     if (location.hash !== hash) return;
-    const items = { look: room.look, variant: room.variant, pet: room.pet, room: room.room, outfit: room.outfit };
+    const items = { look: room.look, variant: room.variant, pet: room.pet, room: room.room, outfit: room.outfit, petLevel: room.petLevel, hair: room.hair };
     const name = room.room.tiers?.[room.tier - 1] || room.room.label;
     const title = room.level >= 10 ? "Scholar" : room.level >= 4 ? "Knowledge Explorer" : "Apprentice";
     app.innerHTML = `<section class="room-head">
@@ -745,7 +812,8 @@ const StudyUI = (() => {
       </div>
       <p class="muted">You’re visiting. Tap the floor to say hi and walk their character over. Nothing here changes your own room.</p>`;
     const portrait = app.querySelector("#visit-portrait");
-    const lookImage = image(spritePath(lookKey(room.look.id, room.variant, room.outfit)), () => StudioArt.portrait(portrait, lookImage));
+    const visitHair = room.hair === "own" ? undefined : room.hair;
+    const lookImage = character(room.look.id, room.variant, room.outfit, visitHair, () => StudioArt.portrait(portrait, character(room.look.id, room.variant, room.outfit, visitHair)));
     StudioArt.portrait(portrait, lookImage);
     const scene = app.querySelector("#studio-preview");
     const canvas = scene.querySelector("canvas");
@@ -1064,7 +1132,7 @@ const StudyUI = (() => {
   function pieceUpgrade(entry) {
     const room = Progression.design(current).room;
     const piece = Progression.roomFurniture(current, room).find(([id]) => id === entry.id)?.[1];
-    if (!piece || !Progression.starterRole(entry.id)) return "";
+    if (!piece || !Progression.furniture[entry.id]?.theme) return "";
     const dots = [1, 2, 3, 4].map(level => `<span class="${level <= piece.level ? "on" : ""}" aria-hidden="true"></span>`).join("");
     const head = `<div class="piece-level"><span>Level ${piece.level} of 4</span><span class="level-dots">${dots}</span></div>`;
     if (piece.level >= 4) return head + `<p class="muted">Fully upgraded.</p>`;
@@ -1092,6 +1160,22 @@ const StudyUI = (() => {
     const label = player.level < rule.level ? `Reach Level ${rule.level} to upgrade` :
       credits < rule.price ? `Need ${rule.price - credits} more to upgrade` : `Upgrade outfit to level ${level + 1} · ${rule.price}`;
     return head + `<button id="outfit-upgrade" class="${ready ? "" : "secondary"}" ${ready ? "" : "disabled"}>${ready ? coin(18) + " " : ""}${esc(label)}</button>`;
+  }
+
+  function petUpgrade(entry) {
+    if (entry.id === "no-pet" || !current.owned.includes(entry.id)) return "";
+    const level = Progression.petLevel(current, entry.id);
+    const dots = [1, 2, 3, 4].map(n => `<span class="${n <= level ? "on" : ""}" aria-hidden="true"></span>`).join("");
+    const head = `<div class="piece-level"><span>Pet level ${level} of 4</span><span class="level-dots">${dots}</span></div>`;
+    if (level >= 4) return head + `<p class="muted">Fully upgraded.</p>`;
+    if (!Progression.petArt.has(entry.id)) return head + `<p class="muted">Upgrades for this pet are coming soon.</p>`;
+    const rule = Progression.petUpgrades[level + 1];
+    const player = Progression.player(current);
+    const credits = Progression.balance(current);
+    const ready = player.level >= rule.level && credits >= rule.price;
+    const label = player.level < rule.level ? `Reach Level ${rule.level} to upgrade` :
+      credits < rule.price ? `Need ${rule.price - credits} more to upgrade` : `Upgrade pet to level ${level + 1} · ${rule.price}`;
+    return head + `<button id="pet-upgrade" class="${ready ? "" : "secondary"}" ${ready ? "" : "disabled"}>${ready ? coin(18) + " " : ""}${esc(label)}</button>`;
   }
 
   async function shop(requested) {
@@ -1133,6 +1217,7 @@ const StudyUI = (() => {
           ${tab === "rooms" ? upgradeButton(selected) : ""}
           ${tab === "decor" ? pieceUpgrade(selected) : ""}
           ${tab === "looks" ? outfitUpgrade(selected) : ""}
+          ${tab === "pets" ? petUpgrade(selected) : ""}
           <p id="save-status" role="status"></p>
         </div>
       </section>
@@ -1173,6 +1258,16 @@ const StudyUI = (() => {
         await shop(tab);
         const status = document.querySelector("#save-status");
         if (status) status.textContent = `${selected.label} outfit upgraded!`;
+      } catch (error) { warning(error); }
+    };
+    const petButton = app.querySelector("#pet-upgrade");
+    if (petButton) petButton.onclick = async () => {
+      petButton.disabled = true;
+      try {
+        await update(data => { if (!Progression.upgradePet(data, selected.id, now())) throw new Error("This upgrade is not available yet."); });
+        await shop(tab);
+        const status = document.querySelector("#save-status");
+        if (status) status.textContent = `${selected.label} upgraded!`;
       } catch (error) { warning(error); }
     };
     const pieceButton = app.querySelector("#piece-upgrade");

@@ -420,8 +420,9 @@ for (const theme of P.cosmetics.filter(entry => entry.slot === "room" && entry.s
 const leveler = P.fresh();
 leveler.ledger.seed = { delta: 500, xp: P.levelStart(9), date: day1 };
 assert.equal(P.upgradeFurniture(leveler, "room-cottagecore", "cottagecore-bed", day1), false, "no upgrade art yet");
-P.upgradeArt.add("cottagecore");
-assert.equal(P.upgradeFurniture(leveler, "room-cottagecore", "cottagecore-stove", day1), false, "only starter pieces level up");
+P.upgradeArt.add("cottagecore-bed");
+P.upgradeArt.add("cottagecore-desk");
+assert.equal(P.upgradeFurniture(leveler, "room-cottagecore", "cottagecore-stove", day1), false, "only placed pieces level up");
 for (const level of [2, 3, 4]) {
   assert(P.upgradeFurniture(leveler, "room-cottagecore", "cottagecore-bed", day1), "level " + level);
   assert.equal(P.pieceLevel(leveler, "room-cottagecore", "cottagecore-bed"), level);
@@ -434,10 +435,9 @@ const lowLevel = P.fresh();
 lowLevel.ledger.seed = { delta: 500, xp: P.levelStart(2), date: day1 };
 assert(P.upgradeFurniture(lowLevel, "room-cottagecore", "cottagecore-desk", day1));
 assert.equal(P.upgradeFurniture(lowLevel, "room-cottagecore", "cottagecore-desk", day1), false, "level 3 needs player level 5");
-P.upgradeArt.delete("cottagecore");
-for (const theme of P.upgradeArt) for (const id of Object.values(P.startersFor(theme))) for (const level of [2, 3, 4]) {
-  assert(fs.existsSync(`art/furniture/${id}-${level}.png`), `missing upgrade art ${id}-${level}`);
-}
+P.upgradeArt.delete("cottagecore-bed");
+P.upgradeArt.delete("cottagecore-desk");
+for (const id of P.upgradeArt) for (const level of [2, 3, 4]) assert(fs.existsSync(`art/furniture/${id}-${level}.png`), `missing upgrade art ${id}-${level}`);
 
 // Rooms have a fourth size once its art exists, at player level 12.
 const mansion = P.fresh();
@@ -472,3 +472,34 @@ for (const look of P.outfitArt) for (const v of P.variants) for (const level of 
   assert(fs.existsSync(`art/looks/${look}-${v}-${level}.png`), `missing outfit art ${look}-${v}-${level}`);
 }
 console.log("Outfit upgrade checks passed.");
+
+// Pets also have base + 3 upgrades once the art exists.
+const petOwner = P.fresh();
+petOwner.ledger.seed = { delta: 500, xp: P.levelStart(10), date: day1 };
+assert(P.buy(petOwner, "owl", day1));
+assert.equal(P.upgradePet(petOwner, "owl", day1), false, "no pet art yet");
+P.petArt.add("owl");
+for (const level of [2, 3, 4]) assert(P.upgradePet(petOwner, "owl", day1), "pet level " + level);
+assert.equal(P.upgradePet(petOwner, "owl", day1), false);
+assert.equal(P.readShare(JSON.parse(JSON.stringify(P.shareRoom(petOwner)))).petLevel, 4);
+P.petArt.delete("owl");
+for (const pet of P.petArt) for (const level of [2, 3, 4]) assert(fs.existsSync(`art/pets/${pet}-${level}.png`), `missing pet art ${pet}-${level}`);
+// Everything that upgrades has 4 levels in total: rooms, outfits, furniture and pets.
+for (const rules of [P.tierRules, P.outfitUpgrades, P.furnitureUpgrades, P.petUpgrades]) assert.deepEqual(Object.keys(rules), ["2", "3", "4"]);
+console.log("Pet upgrade checks passed.");
+
+// Hair is a free, swappable choice once hairstyles exist; "own" keeps the character's drawn hair.
+const stylist = P.fresh();
+assert.equal(P.design(stylist).hair, undefined, "no hair key means the character's own hair");
+assert.equal(P.setHair(stylist, "made-up"), false);
+P.hairStyles.push({ id: "test-bob", label: "Bob" });
+assert(P.setHair(stylist, "test-bob"));
+assert.equal(P.design(stylist).hair, "test-bob");
+assert.equal(P.validateBackup(JSON.parse(JSON.stringify(stylist))).design.hair, "test-bob");
+assert.equal(P.readShare(JSON.parse(JSON.stringify(P.shareRoom(stylist)))).hair, "test-bob");
+assert(P.setHair(stylist, "own"), "back to the original hair");
+assert.throws(() => P.validateBackup({ ...stylist, design: { ...stylist.design, hair: "nope" } }));
+P.hairStyles.pop();
+for (const style of P.hairStyles) assert(fs.existsSync(`art/hair/${style.id}.png`), "missing hair art " + style.id);
+for (const look of P.layeredLooks) for (const v of P.variants) assert(fs.existsSync(`art/looks/${look}-${v}-body.png`), `missing body ${look}-${v}`);
+console.log("Hair checks passed.");

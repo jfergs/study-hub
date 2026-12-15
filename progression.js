@@ -65,7 +65,9 @@ const Progression = (() => {
   const design = data => {
     const saved = { ...defaults, ...data.design };
     for (const slot of Object.keys(defaults)) if (item(saved[slot])?.slot !== slot) saved[slot] = defaults[slot];
-    return { look: saved.look, variant: variantOf(saved.variant), pet: saved.pet, room: saved.room };
+    // Hair is only stored once the player picks a style; no hair key means the character's own hair.
+    return { look: saved.look, variant: variantOf(saved.variant), pet: saved.pet, room: saved.room,
+      ...(hairStyles.some(style => style.id === saved.hair) ? { hair: saved.hair } : {}) };
   };
   const emptyModule = () => ({ history: [], stats: {}, sessions: {}, active: {} });
   const concept = q => q.conceptId || q.id;
@@ -85,6 +87,33 @@ const Progression = (() => {
     const rule = outfitUpgrades[next];
     if (!rule || player(data).level < rule.level || balance(data) < rule.price) return false;
     data.ledger[`look-level/${look}/${next}`] = { delta: -rule.price, xp: 0, date, rulesVersion: rules.version };
+    return true;
+  }
+  // Pets level up the same way: base + 3 upgrades, once the art exists.
+  const petUpgrades = { 2: { price: 30, level: 3 }, 3: { price: 60, level: 6 }, 4: { price: 100, level: 10 } };
+  const petArt = new Set([]);
+  function petLevel(data, pet) {
+    let level = 1;
+    while (level < 4 && data.ledger[`pet-level/${pet}/${level + 1}`]) level++;
+    return level;
+  }
+  function upgradePet(data, pet, date) {
+    if (item(pet)?.slot !== "pet" || pet === "no-pet" || !data.owned.includes(pet) || !petArt.has(pet)) return false;
+    const next = petLevel(data, pet) + 1;
+    const rule = petUpgrades[next];
+    if (!rule || player(data).level < rule.level || balance(data) < rule.price) return false;
+    data.ledger[`pet-level/${pet}/${next}`] = { delta: -rule.price, xp: 0, date, rulesVersion: rules.version };
+    return true;
+  }
+  // Hair is a free choice, not an upgrade: any hairstyle on any character. Characters are drawn as a
+  // hairless body plus a hair layer; "own" keeps the character's original hair. Styles appear here as
+  // their art is added (art/hair/<id>.png), and layered bodies as art/looks/<style>-<n>[-<level>]-body.png.
+  const hairStyles = [];
+  const layeredLooks = new Set([]);
+  function setHair(data, hair) {
+    if (hair !== "own" && !hairStyles.some(style => style.id === hair)) return false;
+    const { hair: _old, ...rest } = design(data);
+    data.design = hair === "own" ? rest : { ...rest, hair };
     return true;
   }
   function setVariant(data, variant) {
@@ -297,7 +326,8 @@ const Progression = (() => {
       place(data, room, id, date, true);
     }
   }
-  // Starter pieces level up from 1 to 4. A level needs its art, so upgrades open theme by theme.
+  // Every redrawn piece levels up from 1 to 4 (base + 3 upgrades). A level needs its art, so upgrades open
+  // piece by piece as the art is added; upgradeArt lists the pieces that have it.
   const furnitureUpgrades = { 2: { price: 30, level: 2 }, 3: { price: 60, level: 5 }, 4: { price: 100, level: 9 } };
   const upgradeArt = new Set([]);
   function pieceLevel(data, room, id) {
@@ -305,7 +335,7 @@ const Progression = (() => {
     while (level < 4 && data.ledger[`furniture-level/${room}/${id}/${level + 1}`]) level++;
     return level;
   }
-  const canLevel = id => !!starterRole(id) && upgradeArt.has(furniture[id].theme);
+  const canLevel = id => !!furniture[id]?.theme && upgradeArt.has(id);
   function upgradeFurniture(data, room, id, date) {
     if (!placed(data, room).includes(id) || !canLevel(id)) return false;
     const next = pieceLevel(data, room, id) + 1;
@@ -374,7 +404,8 @@ const Progression = (() => {
     const chosen = design(data);
     const room = chosen.room;
     const outfit = lookLevel(data, chosen.look);
-    return { v: 1, l: chosen.look, c: chosen.variant, p: chosen.pet, r: room, t: roomTier(data, room), ...(outfit > 1 ? { ll: outfit } : {}),
+    const petLv = chosen.pet === "no-pet" ? 1 : petLevel(data, chosen.pet);
+    return { v: 1, l: chosen.look, c: chosen.variant, p: chosen.pet, r: room, t: roomTier(data, room), ...(outfit > 1 ? { ll: outfit } : {}), ...(chosen.hair ? { h: chosen.hair } : {}), ...(petLv > 1 ? { pl: petLv } : {}),
       f: roomFurniture(data, room).map(([id, piece]) => {
         const flags = (piece.manual ? 1 : 0) | ((piece.level - 1) << 1);
         return [id, Math.round(piece.s * 100), Math.round(piece.t * 100), ...(flags ? [flags] : [])];
@@ -408,7 +439,9 @@ const Progression = (() => {
     if (!Array.isArray(share.a) || share.a.some(kind => !awardKinds.includes(kind)) || new Set(share.a).size !== share.a.length) bad();
     if (!Number.isInteger(share.lv) || share.lv < 1 || share.lv > 999) bad();
     if (share.ll !== undefined && (!Number.isInteger(share.ll) || share.ll < 2 || share.ll > 4 || !outfitArt.has(look.id))) bad();
-    return { look, variant: share.c, pet, room, tier, pieces, awards: share.a, level: share.lv, outfit: share.ll || 1 };
+    if (share.h !== undefined && !hairStyles.some(style => style.id === share.h)) bad();
+    if (share.pl !== undefined && (!Number.isInteger(share.pl) || share.pl < 2 || share.pl > 4 || !petArt.has(pet.id))) bad();
+    return { look, variant: share.c, pet, room, tier, pieces, awards: share.a, level: share.lv, outfit: share.ll || 1, petLevel: share.pl || 1, hair: share.h || "own" };
   }
 
   // World exploration. Progress lives in data.world: places visited, people talked to, items collected.
@@ -732,6 +765,7 @@ const Progression = (() => {
           !Object.hasOwn(powerups, id) || !integer(count)))) throw new Error("This is not a valid Study Hub backup.");
     if (data.design !== undefined && (!record(data.design) || Object.entries(data.design).some(([slot, id]) => {
       if (slot === "variant") return !variants.includes(id) && !Object.hasOwn(legacyVariants, id);
+      if (slot === "hair") return id !== "own" && !hairStyles.some(style => style.id === id);
       const entry = item(id);
       return !entry || entry.slot !== slot || (slot === "look" && id !== data.equipped) ||
         ((entry.price > 0 || entry.level || entry.badge) && !data.owned.includes(id));
@@ -753,6 +787,6 @@ const Progression = (() => {
   }
 
   return { worldOpen, worldMark, collectReward, shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
-    furnish, furnitureFor, outfitUpgrades, outfitArt, lookLevel, upgradeOutfit, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
+    furnish, furnitureFor, hairStyles, layeredLooks, setHair, petUpgrades, petArt, petLevel, upgradePet, outfitUpgrades, outfitArt, lookLevel, upgradeOutfit, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;
