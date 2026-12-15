@@ -248,6 +248,42 @@ assert.throws(() => P.validateBackup({ ...shopper, equipped: "goth" }));
 assert.throws(() => P.validateBackup({ ...shopper, design: { look: "hacker", pet: "owl", room: "room-cottagecore" } }));
 assert.throws(() => P.validateBackup({ ...shopper, design: { ...shopper.design, variant: "other" } }));
 assert.throws(() => P.validateBackup({ ...data, modules: { invalid: {} } }));
+// World: unlocks, first-visit marks, and a one-time reward for each collectible.
+const explorer = P.fresh();
+explorer.modules[guide.id] = P.emptyModule();
+assert.equal(P.worldOpen(explorer, null, guide.id), true);
+assert.equal(P.worldOpen(explorer, { chapter: 1 }, guide.id), false);
+explorer.modules[guide.id].chapters = { 0: day1, 1: day1 };
+assert.equal(P.worldOpen(explorer, { chapter: 1 }, guide.id), true);
+assert.equal(P.worldOpen(explorer, { level: 3 }, guide.id), false);
+assert.equal(P.worldOpen(explorer, { badge: "century" }, guide.id), false);
+assert.equal(P.worldMark(explorer, "visited", "town-square", day1), true);
+assert.equal(P.worldMark(explorer, "visited", "town-square", day1), false);
+assert.equal(P.worldMark(explorer, "collected", "constitution-card", day1), true);
+assert.equal(P.worldMark(explorer, "collected", "constitution-card", day1), false);
+assert.equal(P.balance(explorer), P.collectReward.credits);
+assert.equal(P.worldMark(explorer, "sneaky", "x", day1), false);
+assert.equal(P.worldMark(explorer, "visited", "../etc", day1), false);
+assert.deepEqual(P.validateBackup(JSON.parse(JSON.stringify(explorer))).world, explorer.world);
+assert.throws(() => P.validateBackup({ ...explorer, world: { visited: { "Bad ID": day1 } } }));
+assert.throws(() => P.validateBackup({ ...explorer, world: { hacked: {} } }));
+const worldContext = { window: {} };
+vm.runInNewContext(fs.readFileSync("content/world.js", "utf8"), worldContext);
+const world = worldContext.window.STUDY_WORLD;
+assert(world.places[world.start], "the start place exists");
+const ids = new Set();
+for (const [placeId, place] of Object.entries(world.places)) {
+  for (const entry of [...place.doors, ...place.people, ...place.items]) {
+    assert(/^[a-z0-9-]{1,60}$/.test(entry.id), "bad id " + entry.id);
+    assert(!ids.has(entry.id), "duplicate id " + entry.id);
+    ids.add(entry.id);
+    assert(entry.s >= 0 && entry.s <= 1 && entry.t >= 0 && entry.t <= 1, "off the floor: " + entry.id);
+  }
+  for (const door of place.doors) if (door.to.startsWith("place:")) assert(world.places[door.to.slice(6)], placeId + " links to a missing place");
+  for (const person of place.people) assert(P.item(person.look)?.slot === "look" && P.variants.includes(person.variant), "bad look for " + person.id);
+  for (const item of place.items) assert(fs.existsSync(`art/icons/${item.icon}.png`), "missing icon for " + item.id);
+}
+
 // Room sharing round-trips and rejects anything outside the catalog or the room's limits.
 const host = P.fresh();
 host.ledger.seed = { delta: 300, xp: P.levelStart(4), date: day1 };

@@ -1,8 +1,8 @@
-const CACHE = "study-hub-v22";
-const CORE = ["./", "./index.html", "./styles.css?v=22", "./enhancements.css?v=22", "./app.js?v=22",
-  "./progression.js?v=22", "./studio-art.js?v=22", "./room-life.js?v=22", "./study-ui.js?v=22", "./content/guides.js?v=22", "./manifest.webmanifest",
+const CACHE = "study-hub-v23";
+const CORE = ["./", "./index.html", "./styles.css?v=23", "./enhancements.css?v=23", "./app.js?v=23",
+  "./progression.js?v=23", "./studio-art.js?v=23", "./room-life.js?v=23", "./study-ui.js?v=23", "./content/guides.js?v=23", "./content/world.js?v=23", "./manifest.webmanifest",
   "./icons/icon.svg", "./icons/nav-room.svg", "./icons/nav-study.svg", "./icons/nav-quest.svg", "./icons/nav-shop.svg",
-  "./icons/nav-stats.svg", "./fonts/jersey-15-latin-400-normal.woff2"];
+  "./icons/nav-stats.svg", "./icons/nav-town.svg", "./fonts/jersey-15-latin-400-normal.woff2"];
 const ART = [
   "./art/supreme-court-three-quarter.png",
   "./art/rooms/artist-1.png",

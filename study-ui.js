@@ -707,6 +707,195 @@ const StudyUI = (() => {
     requestAnimationFrame(tick);
   }
 
+  // The explorable world: walk the player's character around a place, talk to townsfolk, use doors, collect items.
+  const worldLink = to => to === "campaign" ? "#campaign/" + guides[0].id : to === "quest" ? "#quest/" + guides[0].id :
+    to.startsWith("place:") ? "#town/" + to.slice(6) : to;
+  async function townView(requested) {
+    const hash = location.hash;
+    const world = window.STUDY_WORLD;
+    const placeId = world.places[requested] ? requested : world.start;
+    const place = world.places[placeId];
+    const guideId = guides[0].id;
+    try { await update(); } catch (error) { warning(error); }
+    if (location.hash !== hash) return;
+    if (!Progression.worldOpen(current, place.unlock, guideId)) {
+      app.innerHTML = `<section class="card notice"><h1>${esc(place.name)} is closed</h1>
+        <p>${esc(Object.values(world.places).flatMap(p => p.doors).find(d => d.to === "place:" + placeId)?.locked || "Keep studying to open this part of town.")}</p>
+        <a class="button" href="#town">Back to Town Square</a></section>`;
+      return;
+    }
+    if (!current.world?.visited?.[placeId]) await update(data => { Progression.worldMark(data, "visited", placeId, now()); }).catch(() => {});
+    const design = Progression.design(current);
+    const items = { ...resolve(design), room: { id: "place:" + placeId, place } };
+    app.innerHTML = `<section class="room-head">
+        <div><div class="eyebrow">Civic Town</div><h1>${esc(place.name)}</h1></div>
+        <div class="actions"><a class="button secondary" href="#museum">Collection book</a></div>
+      </section>
+      <p class="muted">${esc(place.blurb)}</p>
+      <div id="studio-preview" class="studio-scene town-scene" role="img" aria-label="${esc(place.name)}">
+        <canvas width="720" height="600"></canvas>
+        <div id="studio-fallback" class="studio-fallback" hidden>Loading…</div>
+      </div>
+      <div class="room-controls">
+        <div class="dpad">
+          <button class="secondary" data-walk="-9,0" aria-label="Walk left">◀</button>
+          <button class="secondary" data-walk="0,-5" aria-label="Walk back">▲</button>
+          <button class="secondary" data-walk="0,5" aria-label="Walk forward">▼</button>
+          <button class="secondary" data-walk="9,0" aria-label="Walk right">▶</button>
+        </div>
+        <button id="room-interact" disabled>Look around</button>
+      </div>
+      <section id="town-dialog" class="town-dialog" hidden aria-live="polite"></section>
+      <p class="muted">Tap the ground to walk. Walk up to signs, people and sparkles, then press the button.</p>`;
+    const scene = app.querySelector("#studio-preview");
+    const canvas = scene.querySelector("canvas");
+    const interact = app.querySelector("#room-interact");
+    const dialog = app.querySelector("#town-dialog");
+    const frame = () => StudioArt.layout(items.room.id, null, 3, true);
+    const visit = { position: { s: .55, t: .82 }, facing: "right", tier: 3 };
+    const life = RoomLife.create({ visit, pieces: () => [], frame, clamp: StudioArt.clamp, toScreen: StudioArt.toScreen, autonomous: false });
+    const townsfolk = place.people.map(person => {
+      const npc = { position: { s: person.s, t: person.t }, facing: "left", pet: null };
+      return { person, npc, life: RoomLife.create({ visit: npc, pieces: () => [], frame, clamp: StudioArt.clamp,
+        toScreen: StudioArt.toScreen, home: { s: person.s, t: person.t }, radius: .05 }) };
+    });
+    const art = sprites(items, [], () => {});
+    for (const { person } of townsfolk) art.set(`look/${person.look}-${person.variant}`, image(spritePath(lookKey(person.look, person.variant))));
+    for (const door of place.doors) art.set("sign/" + door.sign, image(`icons/nav-${door.sign}.svg`));
+    for (const item of place.items) art.set("icon/" + item.icon, image(`art/icons/${item.icon}.png`));
+    const isOpen = door => Progression.worldOpen(current, door.unlock, guideId);
+    let focus = null;
+    function targets() {
+      return [
+        ...place.doors.map(door => ({ kind: "door", id: door.id, s: door.s, t: door.t, entry: door })),
+        ...townsfolk.map(({ person, npc }) => ({ kind: "npc", id: person.id, s: npc.position.s, t: npc.position.t, entry: person })),
+        ...place.items.filter(item => !current.world?.collected?.[item.id]).map(item => ({ kind: "item", id: item.id, s: item.s, t: item.t, entry: item }))
+      ];
+    }
+    function nearest() {
+      let best = null;
+      for (const target of targets()) {
+        const distance = Math.hypot(target.s - visit.position.s, target.t - visit.position.t);
+        if (distance < .2 && (!best || distance < best.distance)) best = { ...target, distance };
+      }
+      return best;
+    }
+    let label = "";
+    function setLabel(text, enabled) {
+      if (text !== label) interact.textContent = label = text;
+      interact.disabled = !enabled;
+    }
+    function draw() {
+      focus = nearest();
+      const extras = [
+        ...place.doors.map(door => ({ kind: "sign", id: door.id, s: door.s, t: door.t, label: door.label, icon: door.sign, locked: !isOpen(door) })),
+        ...place.items.filter(item => !current.world?.collected?.[item.id]).map(item => ({ kind: "item", id: item.id, s: item.s, t: item.t, icon: item.icon })),
+        ...townsfolk.map(({ person, npc }) => ({ kind: "npc", id: person.id, name: person.name, look: person.look, variant: person.variant,
+          s: npc.position.s, t: npc.position.t, facing: npc.facing, motion: npc.motion, emote: npc.emote }))
+      ];
+      const drawn = StudioArt.draw(canvas, items, null, { ...visit, extras, focus: focus?.id, sprites: art });
+      canvas.hidden = !drawn;
+      scene.querySelector("#studio-fallback").hidden = drawn;
+      if (!focus) setLabel("Look around", false);
+      else if (focus.kind === "door") setLabel(isOpen(focus.entry) ? `Go to ${focus.entry.label}` : `${focus.entry.label} (locked)`, true);
+      else if (focus.kind === "npc") setLabel(`Talk to ${focus.entry.name.split(" ")[0]}`, true);
+      else setLabel(`Pick up the ${focus.entry.name.toLowerCase()}`, true);
+    }
+    let talking = null;
+    function say(person, index) {
+      talking = { person, index };
+      const last = index >= person.lines.length - 1;
+      dialog.hidden = false;
+      dialog.innerHTML = `<canvas class="portrait" width="72" height="72" aria-hidden="true"></canvas>
+        <div><strong>${esc(person.name)}</strong><p>${esc(person.lines[index])}</p>
+        <div class="actions">${last && person.quest ? `<a class="button" href="${worldLink(person.quest.to)}">${esc(person.quest.label)}</a>` : ""}
+          <button class="${last && person.quest ? "secondary" : ""}" id="dialog-next">${last ? "Bye!" : "Next"}</button></div></div>`;
+      const face = image(spritePath(lookKey(person.look, person.variant)), () => StudioArt.portrait(dialog.querySelector("canvas"), face));
+      StudioArt.portrait(dialog.querySelector("canvas"), face);
+      const npc = townsfolk.find(entry => entry.person === person)?.npc;
+      if (npc) npc.emote = { icon: "exclaim", start: performance.now() };
+      dialog.querySelector("#dialog-next").onclick = () => {
+        if (last) { dialog.hidden = true; talking = null; if (npc) npc.emote = null; }
+        else say(person, index + 1);
+      };
+      dialog.querySelector("#dialog-next").focus({ preventScroll: true });
+      dialog.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    function note(title, text, extra = "") {
+      dialog.hidden = false;
+      dialog.innerHTML = `<div><strong>${esc(title)}</strong><p>${esc(text)}</p>${extra}
+        <div class="actions"><button id="dialog-next">OK</button></div></div>`;
+      dialog.querySelector("#dialog-next").onclick = () => { dialog.hidden = true; };
+      dialog.querySelector("#dialog-next").focus({ preventScroll: true });
+      dialog.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    interact.onclick = async () => {
+      if (!focus) return;
+      if (focus.kind === "door") {
+        if (!isOpen(focus.entry)) note(focus.entry.label, focus.entry.locked || "This door is locked for now.");
+        else location.hash = worldLink(focus.entry.to);
+      } else if (focus.kind === "npc") {
+        say(focus.entry, 0);
+        if (!current.world?.talked?.[focus.entry.id]) await update(data => { Progression.worldMark(data, "talked", focus.entry.id, now()); }).catch(() => {});
+      } else {
+        const item = focus.entry;
+        try {
+          await update(data => { Progression.worldMark(data, "collected", item.id, now()); });
+          visit.emote = { icon: "sparkle", start: performance.now() };
+          setTimeout(() => { visit.emote = null; }, 2500);
+          note(`You found the ${item.name}!`, item.fact,
+            `<p class="good">+${Progression.collectReward.credits} credits · +${Progression.collectReward.xp} XP · Added to your collection book.</p>`);
+        } catch (error) { warning(error); }
+      }
+    };
+    app.querySelectorAll("[data-walk]").forEach(button => {
+      button.onclick = () => {
+        const [dx, dy] = button.dataset.walk.split(",").map(Number);
+        life.goTo(StudioArt.step(frame(), visit.position, dx * 1.4, dy * 1.4));
+      };
+    });
+    canvas.onclick = event => {
+      const bounds = canvas.getBoundingClientRect();
+      const x = (event.clientX - bounds.left) / bounds.width * StudioArt.UNITS.w;
+      const y = (event.clientY - bounds.top) / bounds.height * StudioArt.UNITS.h;
+      // Tapping a sign, person or sparkle walks up to it; tapping the ground walks there.
+      const hit = targets().map(target => {
+        const [tx, ty] = StudioArt.toScreen(frame(), target);
+        return { target, d: Math.hypot(tx - x, (ty - 6) - y) };
+      }).filter(entry => entry.d < 9).sort((a, b) => a.d - b.d)[0];
+      if (hit) life.goTo({ s: hit.target.s + .08, t: hit.target.t + .08 });
+      else {
+        const spot = StudioArt.toFloor(frame(), x, y);
+        if (StudioArt.onFloor(spot)) life.goTo(spot);
+      }
+    };
+    let last = performance.now();
+    function tick(time) {
+      if (!scene.isConnected) return;
+      const dt = (time - last) / 1000;
+      last = time;
+      life.update(dt, time);
+      for (const entry of townsfolk) if (talking?.person !== entry.person) entry.life.update(dt, time);
+      draw();
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  async function museum() {
+    try { await update(); } catch (error) { warning(error); }
+    const world = window.STUDY_WORLD;
+    const all = Object.entries(world.places).flatMap(([placeId, place]) => place.items.map(item => ({ ...item, placeId, place })));
+    const found = all.filter(item => current.world?.collected?.[item.id]);
+    app.innerHTML = `<a class="breadcrumb" href="#town">‹ Town Square</a><div class="eyebrow">Museum</div><h1>Collection book</h1>
+      <p class="muted">${found.length} of ${all.length} found. Explore town to find more. Each one teaches a fact.</p>
+      <div class="collection">${all.map(item => current.world?.collected?.[item.id] ?
+        `<article class="card collected"><img src="art/icons/${item.icon}.png" alt=""><div><h3>${esc(item.name)}</h3><p>${esc(item.fact)}</p>
+          <small class="muted">Found at ${esc(item.place.name)}</small></div></article>` :
+        `<article class="card missing"><span class="mystery" aria-hidden="true">?</span><div><h3>Not found yet</h3>
+          <p class="muted">Hidden somewhere in ${Progression.worldOpen(current, item.place.unlock, guides[0].id) ? esc(item.place.name) : "a part of town that’s still closed"}.</p></div></article>`).join("")}</div>`;
+  }
+
   async function result(g, id) {
     const hash = location.hash;
     await refresh();
@@ -1038,5 +1227,5 @@ const StudyUI = (() => {
     app.querySelectorAll('[aria-disabled="true"]').forEach(link => { link.onclick = event => event.preventDefault(); });
   }
 
-  return { visit: visitRoom, practice, profile, progress, refresh, result, chapters, extraView, shop };
+  return { town: townView, museum, visit: visitRoom, practice, profile, progress, refresh, result, chapters, extraView, shop };
 })();

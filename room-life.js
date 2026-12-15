@@ -30,11 +30,12 @@ const RoomLife = (() => {
   const near = (a, b) => Math.hypot(a.s - b.s, a.t - b.t);
   const random = (min, max) => min + Math.random() * (max - min);
 
-  function create({ visit, pieces, frame, clamp, toScreen, onDone }) {
+  // Options: autonomous (default true) lets the character roam on its own; home + radius keep it near one spot.
+  function create({ visit, pieces, frame, clamp, toScreen, onDone, autonomous = true, home = null, radius = .12 }) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const state = { mode: "idle", timer: random(1, 2.5), target: null, piece: null, last: null, manualUntil: 0,
       phase: 0, glance: random(2, 4), paused: false };
-    visit.pet ||= { s: Math.min(.9, visit.position.s + .1), t: visit.position.t, facing: "right", phase: 0 };
+    if (visit.pet !== null) visit.pet ||= { s: Math.min(.9, visit.position.s + .1), t: visit.position.t, facing: "right", phase: 0 };
 
     // Where to stand to use a piece: in front of it, toward the middle of the room.
     function approach(piece, activity) {
@@ -83,7 +84,8 @@ const RoomLife = (() => {
         state.last = id;
         use(id);
       } else {
-        goTo({ s: random(.2, .85), t: random(.2, .85) });
+        goTo(home ? { s: home.s + random(-radius, radius), t: home.t + random(-radius, radius) }
+          : { s: random(.2, .85), t: random(.2, .85) });
       }
     }
     function update(dt, now) {
@@ -115,11 +117,11 @@ const RoomLife = (() => {
             visit.facing = visit.facing === "left" ? "right" : "left";
             state.glance = random(2.5, 5);
           }
-          if (state.timer <= 0 && now > state.manualUntil) chooseNext();
+          if (autonomous && state.timer <= 0 && now > state.manualUntil) chooseNext();
         }
       }
       animate(dt, now);
-      follow(dt);
+      if (visit.pet) follow(dt);
     }
     // Body motion: a bouncy, swaying walk; gentle breathing at rest; slower breathing when napping.
     function animate(dt, now) {

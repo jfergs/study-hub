@@ -104,13 +104,133 @@ const StudioArt = (() => {
     ctx.restore();
   }
 
+  // Placeholder town scene: a raised plaza with two building walls, drawn from the place's palette.
+  function plaza(ctx, frame, palette) {
+    const P = (s, t) => toScreen(frame, { s, t });
+    const [bx, by] = P(0, 0), [rx, ry] = P(1, 0), [lx, ly] = P(0, 1), [fx, fy] = P(1, 1);
+    const wall = frame.box.h * .36;
+    const depth = frame.box.h * .04;
+    const poly = (points, fill, stroke = "#3b2414") => {
+      ctx.beginPath();
+      points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.lineWidth = .35;
+      ctx.strokeStyle = stroke;
+      ctx.stroke();
+    };
+    poly([[lx, ly], [fx, fy], [fx, fy + depth], [lx, ly + depth]], palette.trim || "#8a5a34");
+    poly([[fx, fy], [rx, ry], [rx, ry + depth], [fx, fy + depth]], palette.floorDark || "#b38f66");
+    poly([[lx, ly], [bx, by], [bx, by - wall], [lx, ly - wall]], palette.wall || "#e9d6b2");
+    poly([[bx, by], [rx, ry], [rx, ry - wall], [bx, by - wall]], palette.wall || "#e9d6b2");
+    // Roof trim and windows along both walls.
+    poly([[lx, ly - wall], [bx, by - wall], [bx, by - wall - 2.2], [lx, ly - wall - 2.2]], palette.roof || "#9e4f32");
+    poly([[bx, by - wall], [rx, ry - wall], [rx, ry - wall - 2.2], [bx, by - wall - 2.2]], palette.roof || "#9e4f32");
+    for (const [ax, ay, cx, cy] of [[lx, ly, bx, by], [bx, by, rx, ry]]) {
+      for (let i = 1; i < 6; i++) {
+        const u = i / 6;
+        const x = ax + (cx - ax) * u, y = ay + (cy - ay) * u;
+        const w = (cx - ax) / 6 * .32, h = wall * .22;
+        const dy = (cy - ay) / 6 * .32;
+        poly([[x - w, y - wall * .62 - dy], [x + w, y - wall * .62 + dy], [x + w, y - wall * .62 + dy + h], [x - w, y - wall * .62 - dy + h]], "#9fc3d6");
+      }
+    }
+    poly([[bx, by], [rx, ry], [fx, fy], [lx, ly]], palette.floor || "#c9a77c");
+    // Paving: a grid of stones on the floor plane.
+    ctx.save();
+    ctx.strokeStyle = palette.floorDark || "#b38f66";
+    ctx.lineWidth = .3;
+    for (let i = 1; i < 10; i++) {
+      const u = i / 10;
+      const [a1, a2] = P(u, 0), [b1, b2] = P(u, 1), [c1, c2] = P(0, u), [d1, d2] = P(1, u);
+      ctx.beginPath(); ctx.moveTo(a1, a2); ctx.lineTo(b1, b2); ctx.moveTo(c1, c2); ctx.lineTo(d1, d2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function nameTag(ctx, x, y, height, text) {
+    const size = height * .16;
+    ctx.save();
+    ctx.font = `${size}px "Jersey 15", sans-serif`;
+    const w = ctx.measureText(text).width + size;
+    ctx.fillStyle = "rgba(43, 26, 14, .85)";
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - size * 1.2, w, size * 1.3, size * .3);
+    ctx.fill();
+    ctx.fillStyle = "#ffe2a6";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x, y - size * .55);
+    ctx.restore();
+  }
+  function signpost(ctx, x, y, height, door, icon, focused) {
+    const h = height * .62;
+    const bh = height * .3, bw = bh * 3.6;
+    const top = y - h - bh * .6;
+    ctx.save();
+    ctx.fillStyle = "rgba(43, 26, 14, .25)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, bh * .5, bh * .16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#6b4429";
+    ctx.fillRect(x - .45, top + bh * .5, .9, y - top - bh * .5);
+    ctx.fillStyle = door.locked ? "#c9bba3" : focused ? "#f6c77d" : "#e8c88f";
+    ctx.strokeStyle = focused ? "#e69d45" : "#3b2414";
+    ctx.lineWidth = focused ? .7 : .4;
+    ctx.beginPath();
+    ctx.roundRect(x - bw / 2, top, bw, bh, .7);
+    ctx.fill();
+    ctx.stroke();
+    const pad = bh * .12;
+    if (door.locked) {
+      // A small padlock in place of the icon.
+      const lx = x - bw / 2 + pad + bh * .15, ly = top + bh * .4, lw = bh * .5, lh = bh * .4;
+      ctx.strokeStyle = "#3b2414";
+      ctx.lineWidth = bh * .08;
+      ctx.beginPath();
+      ctx.arc(lx + lw / 2, ly, lw * .3, Math.PI, 0);
+      ctx.stroke();
+      ctx.fillStyle = "#8a5a34";
+      ctx.fillRect(lx, ly, lw, lh);
+    } else if (ready(icon)) ctx.drawImage(icon, x - bw / 2 + pad, top + pad, bh - pad * 2, bh - pad * 2);
+    ctx.fillStyle = door.locked ? "#6e6252" : "#3b2414";
+    ctx.font = `${bh * .5}px "Jersey 15", sans-serif`;
+    ctx.textBaseline = "middle";
+    ctx.fillText(door.label, x - bw / 2 + bh * .95, top + bh * .54, bw - bh * 1.1);
+    ctx.restore();
+  }
+  function collectible(ctx, x, y, height, icon, focused) {
+    const t = performance.now() / 1000;
+    const size = height * .34;
+    const lift = Math.sin(t * 2.4) * size * .12 + size * .35;
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 226, 140, .35)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, size * .55, size * .18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (ready(icon)) ctx.drawImage(icon, x - size / 2, y - lift - size, size, size);
+    ctx.fillStyle = "#fff6c8";
+    for (const [dx, dy, k] of [[-.6, -1.1, 0], [.55, -.8, 1.7], [.1, -1.5, 3.1]]) {
+      const pulse = (Math.sin(t * 3 + k) + 1) / 2;
+      const r = size * .06 * (.5 + pulse);
+      ctx.fillRect(x + dx * size - r / 2, y - lift + dy * size * .6 - r * 1.5, r, r * 3);
+      ctx.fillRect(x + dx * size - r * 1.5, y - lift + dy * size * .6 - r / 2, r * 3, r);
+    }
+    if (focused) {
+      ctx.strokeStyle = "#ffd68a";
+      ctx.lineWidth = .5;
+      ctx.strokeRect(x - size * .6, y - lift - size * 1.1, size * 1.2, size * 1.2);
+    }
+    ctx.restore();
+  }
+
   function draw(canvas, items, background, visit = {}) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return false;
     const sprites = visit.sprites || new Map();
     const lookImage = sprites.get("look/" + items.look.id + "-" + (items.variant || "1"));
     if (!ready(lookImage)) return false;
-    const frame = layout(items.room.id, background, visit.tier, !!items.room.shell);
+    const frame = layout(items.room.id, background, visit.tier, !!items.room.shell || !!items.room.place);
     const position = clamp(visit.position || { s: .55, t: .55 });
     const [px, py] = toScreen(frame, position);
 
@@ -128,6 +248,7 @@ const StudioArt = (() => {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     if (ready(background)) ctx.drawImage(background, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
+    else if (items.room.place) plaza(ctx, frame, items.room.place.palette || {});
 
     const shadow = (x, y, w) => {
       ctx.fillStyle = "rgba(32, 21, 41, .3)";
@@ -251,6 +372,31 @@ const StudioArt = (() => {
         shadow(petX, petY, petH * .7);
         sprite(petImage, petX, petY - (pet?.hop || 0) * petH, petH, petFlip);
       } });
+    }
+    for (const extra of visit.extras || []) {
+      const spot = { s: extra.s, t: extra.t };
+      const [ex, ey] = toScreen(frame, spot);
+      const eh = figureHeight(frame, spot);
+      if (extra.kind === "sign") scenery.push({ y: ey, paint: () => signpost(ctx, ex, ey, eh, extra, sprites.get("sign/" + extra.icon), visit.focus === extra.id) });
+      if (extra.kind === "item") scenery.push({ y: ey, paint: () => collectible(ctx, ex, ey, eh, sprites.get("icon/" + extra.icon), visit.focus === extra.id) });
+      if (extra.kind === "npc") {
+        const image = sprites.get("look/" + extra.look + "-" + extra.variant);
+        const m = extra.motion || { bob: 0, tilt: 0, squash: 1, lift: 0 };
+        scenery.push({ y: ey, paint: () => {
+          shadow(ex, ey, eh * .45);
+          if (ready(image)) {
+            const w = eh * image.naturalWidth / image.naturalHeight;
+            ctx.save();
+            ctx.translate(ex, ey - m.bob * eh);
+            ctx.rotate(m.tilt);
+            ctx.scale(extra.facing === "left" ? -1 : 1, m.squash);
+            ctx.drawImage(image, -w / 2, -eh, w, eh);
+            ctx.restore();
+          }
+        } });
+        if (visit.focus === extra.id) scenery.push({ y: 1e9, paint: () => nameTag(ctx, ex, ey - eh * 1.08 - m.bob * eh, eh, extra.name) });
+        if (extra.emote) scenery.push({ y: 1e9, paint: () => bubble(ctx, ex, ey - eh * 1.02, eh, extra.emote, sprites) });
+      }
     }
     scenery.sort((a, b) => a.y - b.y).forEach(entry => entry.paint());
     if (visit.emote) bubble(ctx, px, py - height * (1.02 + motion.lift * -.5) - motion.bob * height, height, visit.emote, sprites);

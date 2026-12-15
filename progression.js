@@ -220,6 +220,29 @@ const Progression = (() => {
     return { look, variant: share.c, pet, room, tier, pieces, awards: share.a, level: share.lv };
   }
 
+  // World exploration. Progress lives in data.world: places visited, people talked to, items collected.
+  // Picking up a collectible for the first time pays a small reward.
+  const worldKinds = ["visited", "talked", "collected"];
+  const collectReward = { credits: 5, xp: 10 };
+  function worldOpen(data, unlock, guideId) {
+    if (!unlock) return true;
+    if (unlock.level) return player(data).level >= unlock.level;
+    if (unlock.badge) return !!data.badges[unlock.badge];
+    if (Number.isInteger(unlock.chapter)) return !!data.modules[guideId]?.chapters?.[unlock.chapter];
+    return false;
+  }
+  function worldMark(data, kind, id, date) {
+    if (!worldKinds.includes(kind) || typeof id !== "string" || !/^[a-z0-9-]{1,60}$/.test(id)) return false;
+    const world = data.world ||= { visited: {}, talked: {}, collected: {} };
+    const book = world[kind] ||= {};
+    if (book[id]) return false;
+    book[id] = date;
+    if (kind === "collected") {
+      data.ledger["world/collect/" + id] = { delta: collectReward.credits, xp: collectReward.xp, date, rulesVersion: rules.version };
+    }
+    return true;
+  }
+
   // Room upgrades: tier 2 and tier 3 cost credits and need a minimum level.
   const tierRules = { 2: { price: 60, level: 3 }, 3: { price: 120, level: 7 } };
   function roomTier(data, room) {
@@ -523,12 +546,18 @@ const Progression = (() => {
         !Object.hasOwn(furniture, id) || !Array.isArray(spot) || spot.length !== 2 || !spot.every(onFloor))))) {
       throw new Error("This is not a valid Study Hub backup.");
     }
+    if (data.world !== undefined && (!record(data.world) || Object.entries(data.world).some(([kind, book]) =>
+      !worldKinds.includes(kind) || !record(book) || Object.keys(book).length > 500 ||
+      Object.entries(book).some(([id, date]) => !/^[a-z0-9-]{1,60}$/.test(id) || typeof date !== "string" || Number.isNaN(Date.parse(date)))))) {
+      throw new Error("This is not a valid Study Hub backup.");
+    }
     return { version: 3, modules: data.modules, ledger: data.ledger, owned: data.owned, equipped: data.equipped,
       badges: data.badges, ...(data.design ? { design: data.design } : {}),
-      ...(data.powerups ? { powerups: data.powerups } : {}), ...(data.layout ? { layout: data.layout } : {}) };
+      ...(data.powerups ? { powerups: data.powerups } : {}), ...(data.layout ? { layout: data.layout } : {}),
+      ...(data.world ? { world: data.world } : {}) };
   }
 
-  return { shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
+  return { worldOpen, worldMark, collectReward, shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
     furnish, furnitureFor, roomFurniture, moveFurniture, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;
