@@ -2,7 +2,7 @@
 const Progression = (() => {
   const look = (id, label, price, extra = {}) => ({ id, slot: "look", label, price, ...extra });
   // Themes redrawn as empty rooms with their own movable furniture sets.
-  const shellThemes = new Set(["cottagecore", "dark-academia", "light-academia", "witchcore", "goth", "explorer", "artist", "hacker", "solarpunk"]);
+  const shellThemes = new Set(["cottagecore", "dark-academia", "light-academia", "witchcore", "goth", "explorer", "artist", "hacker", "gamer", "solarpunk", "skater", "punk"]);
   const cosmetics = [
     look("light-academia", "Light Academia", 0), look("skater", "Skater", 0),
     look("varsity", "Varsity", 0), look("farmer", "Farmer", 0),
@@ -245,7 +245,10 @@ const Progression = (() => {
     "explorer": [["desk", "Field desk", 30, 0.95], ["cot", "Camp cot", 35, 0.6], ["armchair", "Leather armchair", 35, 0.9], ["gear-rack", "Gear rack", 30, 1.25, "shelf"], ["stove", "Camp stove", 35, 0.8], ["rug", "Grass mat", 20, 0.45, "rug"], ["lamp", "Lantern lamp", 20, 1.15, "lamp"], ["specimen-case", "Specimen case", 35, 1.1], ["telescope", "Telescope", 35, 1.1], ["fern", "Potted fern", 15, 0.75, "plant"], ["crates", "Supply crates", 20, 0.8], ["hammock", "Hammock", 40, 0.85]],
     "artist": [["desk", "Drafting desk", 30, 0.95], ["bed", "Blue bed", 40, 0.85], ["lounge-chair", "Lounge chair", 35, 0.85], ["canvas-rack", "Canvas rack", 30, 1.2, "shelf"], ["easel", "Easel", 30, 1.25], ["rug", "Paint-splatter rug", 25, 0.45, "rug"], ["lamp", "Architect lamp", 20, 1.2, "lamp"], ["pottery-wheel", "Pottery wheel", 35, 0.75], ["supply-cart", "Paint cart", 20, 0.85], ["monstera", "Monstera", 15, 0.9, "plant"], ["sculpture", "Sculpture", 30, 1.1], ["press", "Printing press", 45, 0.95]],
     "hacker": [["desk", "Triple-monitor desk", 40, 1.0], ["bed", "Neon bed", 40, 0.85], ["chair", "Gaming chair", 30, 1.0], ["server-rack", "Server rack", 40, 1.4, "shelf"], ["holo-table", "Holo table", 45, 0.9], ["rug", "Circuit rug", 25, 0.45, "rug"], ["lamp", "Neon lamp", 20, 1.2, "lamp"], ["drone", "Drone dock", 30, 0.7], ["fridge", "Mini fridge", 25, 0.8], ["cyber-plant", "Glow plant", 15, 0.8, "plant"], ["workbench", "Robot workbench", 45, 1.0], ["sofa", "Purple sofa", 40, 0.8]],
-    "solarpunk": [["desk", "Laptop desk", 30, 0.95], ["bed", "Leafy bed", 40, 0.85], ["lounge-chair", "Lounge chair", 35, 0.85], ["hydro-shelf", "Hydroponic shelf", 40, 1.3, "shelf"], ["battery", "Solar battery", 30, 1.0], ["rug", "Leaf rug", 25, 0.45, "rug"], ["lamp", "Sun lamp", 20, 1.2, "lamp"], ["robot", "Helper robot", 40, 0.9], ["telescope", "Telescope", 35, 1.1], ["tree", "Potted tree", 30, 1.3, "plant"], ["seed-cabinet", "Seed cabinet", 30, 1.1], ["planter", "Veggie planter", 20, 0.6, "plant"]]
+    "gamer": [["desk", "Gaming desk", 35, 1.0], ["bed", "Game bed", 40, 0.85], ["chair", "Gaming chair", 30, 1.0], ["arcade", "Arcade cabinet", 50, 1.4], ["tv", "TV and consoles", 45, 1.0], ["rug", "RGB rug", 25, 0.45, "rug"], ["lamp", "LED lamp", 20, 1.2, "lamp"], ["beanbag", "Beanbag", 20, 0.6], ["pinball", "Pinball machine", 50, 1.15], ["vending", "Snack machine", 40, 1.4], ["plant", "Potted plant", 15, 0.75, "plant"], ["sofa", "Orange sofa", 40, 0.8]],
+    "solarpunk": [["desk", "Laptop desk", 30, 0.95], ["bed", "Leafy bed", 40, 0.85], ["lounge-chair", "Lounge chair", 35, 0.85], ["hydro-shelf", "Hydroponic shelf", 40, 1.3, "shelf"], ["battery", "Solar battery", 30, 1.0], ["rug", "Leaf rug", 25, 0.45, "rug"], ["lamp", "Sun lamp", 20, 1.2, "lamp"], ["robot", "Helper robot", 40, 0.9], ["telescope", "Telescope", 35, 1.1], ["tree", "Potted tree", 30, 1.3, "plant"], ["seed-cabinet", "Seed cabinet", 30, 1.1], ["planter", "Veggie planter", 20, 0.6, "plant"]],
+    "skater": [["desk", "Computer desk", 30, 0.95], ["bed", "Navy bed", 40, 0.85], ["beanbag", "Beanbag", 20, 0.6], ["sneaker-shelf", "Sneaker shelf", 35, 1.3, "shelf"], ["ramp", "Mini ramp", 45, 0.7], ["rug", "Graffiti rug", 25, 0.45, "rug"], ["lamp", "Street lamp", 20, 1.3, "lamp"], ["clothes-rack", "Hoodie rack", 25, 1.15], ["boombox", "Boombox", 25, 0.5], ["snake-plant", "Snake plant", 15, 0.8, "plant"], ["repair-bench", "Repair bench", 35, 0.85], ["couch", "Couch", 40, 0.8]],
+    "punk": [["desk", "Laptop desk", 30, 0.95], ["bed", "Dark bed", 40, 0.85], ["sofa", "Leather sofa", 40, 0.8], ["guitar", "Electric guitar", 35, 1.1], ["drums", "Drum kit", 50, 0.9], ["rug", "Checkered rug", 25, 0.45, "rug"], ["microphone", "Mic stand", 20, 1.2], ["amplifier", "Amplifier", 30, 0.75], ["synth", "Keyboard synth", 35, 0.9], ["jukebox", "Jukebox", 50, 1.25], ["cactus", "Cactus", 15, 0.7, "plant"], ["record-crate", "Record crate", 20, 0.55]]
   };
   for (const [theme, pieces] of Object.entries(themeFurniture)) {
     for (const [piece, label, price, h, kind] of pieces) {
@@ -348,10 +351,13 @@ const Progression = (() => {
   // Every redrawn room comes with its own style's bed, desk, chair and lamp. These starter pieces
   // can be upgraded three times. A starter piece the player had already bought is refunded.
   const starterRoles = { bed: ["bed", "cot"], desk: ["desk"], chair: ["armchair", "chair", "lounge-chair", "chaise", "beanbag", "sofa", "team-bench"], lamp: ["lamp"] };
+  // A style without its own piece for a role borrows a matching one from another style.
+  const starterBorrow = { punk: { lamp: "goth-lamp" } };
   function startersFor(theme) {
     const ids = Object.keys(furniture).filter(id => furniture[id].theme === theme);
     return Object.fromEntries(Object.entries(starterRoles).map(([role, names]) => {
-      const own = names.map(name => `${theme}-${name}`).find(id => ids.includes(id));
+      const own = names.map(name => `${theme}-${name}`).find(id => ids.includes(id)) ||
+        (furniture[starterBorrow[theme]?.[role]] ? starterBorrow[theme][role] : undefined);
       return [role, own];
     }).filter(([, id]) => id));
   }

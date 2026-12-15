@@ -166,7 +166,8 @@ shopper.ledger.topup = { delta: 100, xp: 0, date: day1 };
 // Redrawn rooms mix and match: any finished style's furniture fits.
 assert(P.furnitureFor("room-cottagecore").includes("cottagecore-bed") && P.furnitureFor("room-cottagecore").includes("goth-piano"));
 assert(P.furnitureFor("room-cottagecore").every(id => P.furniture[id].theme));
-assert(P.furnitureFor("room-gamer").includes("lamp"));
+const oldRoom = P.cosmetics.find(entry => entry.slot === "room" && entry.theme && !entry.shell);
+if (oldRoom) assert(P.furnitureFor(oldRoom.id).includes("lamp"), "rooms not redrawn yet keep the generic pieces");
 assert(!P.furnish(shopper, "room-cottagecore", "lamp", day1), "generic pieces do not fit redrawn rooms");
 // Every redrawn room starts with its own bed, desk, chair and lamp, free.
 const starterIds = ["cottagecore-bed", "cottagecore-desk", "cottagecore-armchair", "cottagecore-lamp"];
@@ -371,7 +372,7 @@ const sharedLamp = visit.pieces.find(([id]) => id === "cottagecore-lamp")[1];
 const hostLamp = P.roomFurniture(host, "room-cottagecore").find(([id]) => id === "cottagecore-lamp")[1];
 assert.deepEqual([sharedLamp.s, sharedLamp.t], [hostLamp.s, hostLamp.t], "visitors see pieces on the same tiles");
 assert.deepEqual(visit.awards, ["first-session", "boss"]);
-for (const broken of [{ ...shared, v: 2 }, { ...shared, l: "nobody" }, { ...shared, r: "room-gamer", f: shared.f }, { ...shared, t: 4 },
+for (const broken of [{ ...shared, v: 2 }, { ...shared, l: "nobody" }, { ...shared, r: "supreme-court", f: shared.f }, { ...shared, t: 4 },
   { ...shared, f: [["lamp", 50, 50]] }, { ...shared, f: [["cottagecore-bed", 500, 50]] }, { ...shared, f: Array(9).fill(["cottagecore-bed", 1, 1]) },
   { ...shared, f: [["cottagecore-bed", 50, 50, 5]] }, { ...shared, f: [["cottagecore-bed", 50, 50, 9]] },
   { ...shared, a: ["hacked"] }, { ...shared, lv: -1 }, null, "text"]) {
