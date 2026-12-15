@@ -415,7 +415,7 @@ const StudyUI = (() => {
           `<option value="${id}">${esc(entry.label)}</option>`).join("")}</select></label>
         <span class="muted">Drag furniture in the room, or pick a piece and use the arrows.</span>
       </div>
-      <p id="room-message" class="muted" role="status">Tap the floor or use the arrows to walk around.</p>
+      <p id="room-message" class="muted" role="status">Your character wanders on their own. Tap the floor or use the arrows to take over.</p>
       <h2 class="section-title">Your style</h2>
       <div class="tile-grid">${owned("look").map(tile).join("")}
         <a class="tile tile-more" href="#shop/looks"><img src="art/icons/coins.png" alt=""><span>More styles</span><small>Shop</small></a></div>
@@ -450,19 +450,39 @@ const StudyUI = (() => {
     const installed = Progression.roomFurniture(current, roomId);
     const pieceSelect = app.querySelector("#piece");
     let nearby;
-    let animation;
     let editing = false;
+    const tierNow = Progression.roomTier(current, roomId);
+    const frame = () => StudioArt.layout(roomId, image(roomArt(roomId, tierNow)), tierNow, !!items.room.shell);
+    // The character lives in the room: it wanders and uses furniture until the player steps in.
+    const life = RoomLife.create({ visit, pieces: () => installed, frame, clamp: StudioArt.clamp, toScreen: StudioArt.toScreen,
+      onDone: (piece, activity) => {
+        roomMessage.textContent = `You ${activity.verb}.`;
+        if (activity.notes) {
+          const notes = document.createElement("a");
+          notes.href = "#study/" + guides[0].id;
+          notes.textContent = "Open your study notes";
+          roomMessage.append(" ", notes, ".");
+        }
+      } });
+    let label = "";
     function drawRoom() {
       if (!scene.isConnected) return;
       const drawn = paint(canvas, items, installed, { ...visit, closeup, editing, selected: editing && pieceSelect?.value }, drawRoom);
       canvas.hidden = !drawn;
       scene.querySelector("#studio-fallback").hidden = drawn;
-      nearby = installed.find(([, item]) => item.action && Math.hypot(item.s - visit.position.s, item.t - visit.position.t) <= .24);
-      interact.disabled = !drawn || closeup || editing || !nearby;
-      interact.textContent = nearby ? nearby[1].action : "Interact";
+      nearby = editing ? null : life.nearby();
+      const next = nearby ? RoomLife.activityFor(nearby[0], nearby[1]).button : "Interact";
+      if (next !== label) interact.textContent = label = next;
+      interact.disabled = !drawn || editing || !nearby;
     }
-    const tierNow = Progression.roomTier(current, roomId);
-    const frame = () => StudioArt.layout(roomId, image(roomArt(roomId, tierNow)), tierNow, !!items.room.shell);
+    let last = performance.now();
+    function tick(now) {
+      if (!scene.isConnected) return;
+      if (!editing) life.update((now - last) / 1000, now);
+      last = now;
+      drawRoom();
+      requestAnimationFrame(tick);
+    }
     const pieceById = id => installed.find(([piece]) => piece === id)?.[1];
     let saving = Promise.resolve();
     function savePiece(id) {
@@ -479,29 +499,7 @@ const StudyUI = (() => {
       piece.t = clamped.t;
       drawRoom();
     }
-    function walk(target) {
-      if (closeup) return;
-      target = StudioArt.clamp(target);
-      cancelAnimationFrame(animation);
-      const from = { ...visit.position };
-      const [x0] = StudioArt.toScreen(frame(), from);
-      const [x1] = StudioArt.toScreen(frame(), target);
-      if (Math.abs(x1 - x0) > .5) visit.facing = x1 < x0 ? "left" : "right";
-      const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 :
-        Math.min(800, Math.hypot(target.s - from.s, target.t - from.t) * 1400);
-      const start = performance.now();
-      function step(time) {
-        if (!scene.isConnected) return;
-        const t = duration ? Math.min(1, (time - start) / duration) : 1;
-        visit.position = { s: from.s + (target.s - from.s) * t, t: from.t + (target.t - from.t) * t };
-        visit.step = t < 1 ? Math.abs(Math.sin((time - start) / 60)) : 0;
-        drawRoom();
-        if (t < 1) animation = requestAnimationFrame(step);
-        else roomMessage.textContent = nearby ? `You’re next to the ${nearby[1].label.toLowerCase()}.` :
-          installed.length ? "Walk up to your furniture to use it." : "Decorate the room with furniture from the Shop.";
-      }
-      animation = requestAnimationFrame(step);
-    }
+    const walk = target => { if (!closeup) life.goTo(target); };
     navButtons.forEach(button => {
       button.onclick = () => {
         const [dx, dy] = button.dataset.walk.split(",").map(Number);
@@ -513,7 +511,7 @@ const StudyUI = (() => {
           savePiece(id);
           return;
         }
-        walk(StudioArt.step(frame(), visit.position, dx, dy));
+        walk(StudioArt.step(frame(), visit.position, dx * 1.4, dy * 1.4));
       };
     });
     const toUnits = event => {
@@ -562,28 +560,12 @@ const StudyUI = (() => {
         button.setAttribute("aria-label", button.getAttribute("aria-label").replace(editing ? "Walk" : "Move piece", editing ? "Move piece" : "Walk"));
       });
       scene.classList.toggle("is-editing", editing);
+      life.pause(editing);
       roomMessage.textContent = editing ? "Drag a piece of furniture to move it." : "Furniture saved. Tap the floor to walk around.";
       drawRoom();
     };
     if (pieceSelect) pieceSelect.onchange = drawRoom;
-    interact.onclick = () => {
-      if (!nearby) return;
-      const [, piece] = nearby;
-      if (piece.kind === "lamp") {
-        visit.lit = !visit.lit;
-        roomMessage.textContent = visit.lit ? "Lamp on. Cozy." : "Lamp off.";
-      } else if (piece.kind === "plant") {
-        visit.watered = true;
-        roomMessage.textContent = `You watered the ${piece.label.toLowerCase()}.`;
-      } else {
-        roomMessage.textContent = "The shelf holds your ";
-        const notes = document.createElement("a");
-        notes.href = "#study/" + guides[0].id;
-        notes.textContent = "study notes";
-        roomMessage.append(notes, ".");
-      }
-      drawRoom();
-    };
+    interact.onclick = () => { if (nearby) life.use(nearby[0]); };
     app.querySelector("#avatar-zoom").onclick = event => {
       closeup = !closeup;
       event.currentTarget.setAttribute("aria-pressed", String(closeup));
@@ -591,7 +573,7 @@ const StudyUI = (() => {
       drawRoom();
     };
     navButtons.forEach(button => { button.disabled = closeup; });
-    drawRoom();
+    requestAnimationFrame(tick);
     app.querySelectorAll("[data-variant]").forEach(button => { button.onclick = () => chooseVariant(button.dataset.variant, profile); });
     app.querySelectorAll("[data-equip]").forEach(button => {
       button.onclick = async () => {

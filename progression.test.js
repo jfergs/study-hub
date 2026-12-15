@@ -248,4 +248,11 @@ assert.throws(() => P.validateBackup({ ...shopper, equipped: "goth" }));
 assert.throws(() => P.validateBackup({ ...shopper, design: { look: "hacker", pet: "owl", room: "room-cottagecore" } }));
 assert.throws(() => P.validateBackup({ ...shopper, design: { ...shopper.design, variant: "other" } }));
 assert.throws(() => P.validateBackup({ ...data, modules: { invalid: {} } }));
+// Every redrawn piece has something to do in the room (rugs excepted), and theme names never trigger a match.
+global.matchMedia = () => ({ matches: false });
+const RoomLife = new Function(fs.readFileSync("room-life.js", "utf8") + ";return RoomLife")();
+assert.equal(RoomLife.activityFor("cottagecore-armchair", P.furniture["cottagecore-armchair"]).button, "Sit and read");
+assert.equal(RoomLife.activityFor("cottagecore-bed", P.furniture["cottagecore-bed"]).button, "Take a nap");
+assert.equal(RoomLife.activityFor("cottagecore-rug", P.furniture["cottagecore-rug"]), null);
+assert.equal(RoomLife.activityFor("lamp", P.furniture.lamp).button, "Toggle lamp");
 console.log("Progression checks passed: levels, rewards, bonuses, shop, furniture, v1 upgrade, and backup validation.");

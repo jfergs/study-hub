@@ -55,6 +55,55 @@ const StudioArt = (() => {
     return clamp(toFloor(frame, x + dx, y + dy));
   }
 
+  // Tiny pixel icons for speech bubbles, 7 × 7: "#" is ink, "o" is the accent colour.
+  const icons = {
+    heart: [".##.##.", "#oo#oo#", "#ooooo#", "#ooooo#", ".#ooo#.", "..#o#..", "...#..."],
+    note: ["..####.", "..#..#.", "..#..#.", "..#..#.", "###.###", "###.###", "......."],
+    drop: ["...#...", "..#o#..", "..#o#..", ".#ooo#.", "#ooooo#", "#ooooo#", ".#####."],
+    sparkle: ["...#...", "...#...", ".#.#.#.", "#######", ".#.#.#.", "...#...", "...#..."],
+    star: ["...#...", "..#o#..", "###o###", "#ooooo#", ".#ooo#.", "#o#.#o#", "#.....#"],
+    cup: [".#.#...", "..#.#..", "#####..", "#ooo###", "#ooo#.#", "#ooo###", ".###..."],
+    book: ["##...##", "#o#.#o#", "#oo#oo#", "#oo#oo#", "#oo#oo#", "#######", "......."],
+    exclaim: ["..###..", "..#o#..", "..#o#..", "..#o#..", "..###..", "..#o#..", "..###.."]
+  };
+  const accents = { heart: "#e0556a", note: "#3b2414", drop: "#5bb8e6", sparkle: "#e6a93f", star: "#f2c14e",
+    cup: "#c98a4b", book: "#f6e7c8", exclaim: "#e69d45" };
+  function bubble(ctx, x, y, height, emote, sprites) {
+    const age = (performance.now() - emote.start) / 1000;
+    const alpha = Math.min(1, age / .25);
+    const size = height * .34;
+    const float = Math.sin(age * 3) * size * .06;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x + size * .45, y - size * .55 + float);
+    ctx.fillStyle = "#fffaf0";
+    ctx.strokeStyle = "#3b2414";
+    ctx.lineWidth = size * .07;
+    ctx.beginPath();
+    ctx.roundRect(-size / 2, -size / 2, size, size * .86, size * .22);
+    ctx.moveTo(-size * .18, size * .36);
+    ctx.lineTo(-size * .32, size * .56);
+    ctx.lineTo(-size * .02, size * .36);
+    ctx.fill();
+    ctx.stroke();
+    if (emote.icon === "zzz") {
+      ctx.fillStyle = "#5b3a5a";
+      ctx.font = `${size * .5}px "Jersey 15", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("z" + "z".repeat(1 + Math.floor(age * 1.5) % 3), 0, -size * .06);
+    } else {
+      const rows = icons[emote.icon] || icons.exclaim;
+      const cell = size * .09;
+      rows.forEach((row, r) => [...row].forEach((ch, c) => {
+        if (ch === ".") return;
+        ctx.fillStyle = ch === "#" ? "#3b2414" : accents[emote.icon] || "#e69d45";
+        ctx.fillRect((c - 3.5) * cell, (r - 3.5) * cell - size * .06, cell + .05, cell + .05);
+      }));
+    }
+    ctx.restore();
+  }
+
   function draw(canvas, items, background, visit = {}) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return false;
@@ -170,7 +219,7 @@ const StudioArt = (() => {
           ctx.strokeRect(fx - h * ratio / 2 - .6, fy - h - .6, h * ratio + 1.2, h + 1.2);
           ctx.restore();
         }
-        if (item.kind === "plant" && visit.watered) {
+        if ((item.kind === "plant" && visit.watered === true) || (visit.watered && visit.watered[id])) {
           ctx.fillStyle = "#bfe7f2";
           for (const [dx, dy] of [[-.25, -.35], [.15, -.55], [.3, -.2]]) ctx.fillRect(fx + dx * h, fy + dy * h, .7, 1.2);
         }
@@ -178,24 +227,33 @@ const StudioArt = (() => {
     }
 
     const height = figureHeight(frame, position);
-    const bob = (visit.step || 0) * .7;
+    const motion = visit.motion || { bob: (visit.step || 0) * .025, tilt: 0, squash: 1, lift: 0 };
     const facing = visit.facing === "left";
     scenery.push({ y: py, paint: () => {
-      shadow(px, py, height * .45);
-      sprite(lookImage, px, py - bob, height, facing);
+      shadow(px, py, height * .45 * (1 - motion.bob));
+      if (!ready(lookImage)) return;
+      const w = height * lookImage.naturalWidth / lookImage.naturalHeight;
+      ctx.save();
+      ctx.translate(px, py - motion.bob * height + motion.lift * height * .5);
+      ctx.rotate(motion.tilt);
+      ctx.scale(facing ? -1 : 1, motion.squash);
+      ctx.drawImage(lookImage, -w / 2, -height, w, height);
+      ctx.restore();
     } });
     const petImage = items.pet.id !== "no-pet" && sprites.get("pet/" + items.pet.id);
     if (ready(petImage)) {
-      const side = facing ? 1 : -1;
-      const petX = px + side * height * .42;
-      const petY = py + height * .06;
-      const petH = height * (items.pet.id === "robot" ? .48 : .42);
+      const pet = visit.pet;
+      const spot = pet ? clamp({ s: pet.s, t: pet.t }) : null;
+      const [petX, petY] = spot ? toScreen(frame, spot) : [px + (facing ? 1 : -1) * height * .42, py + height * .06];
+      const petH = (spot ? figureHeight(frame, spot) : height) * (items.pet.id === "robot" ? .48 : .42);
+      const petFlip = pet ? pet.facing === "right" : !facing;
       scenery.push({ y: petY, paint: () => {
         shadow(petX, petY, petH * .7);
-        sprite(petImage, petX, petY - (bob ? .3 : 0), petH, !facing);
+        sprite(petImage, petX, petY - (pet?.hop || 0) * petH, petH, petFlip);
       } });
     }
     scenery.sort((a, b) => a.y - b.y).forEach(entry => entry.paint());
+    if (visit.emote) bubble(ctx, px, py - height * (1.02 + motion.lift * -.5) - motion.bob * height, height, visit.emote, sprites);
     // Remember where furniture was drawn so taps can pick it up (front-most first, rugs last).
     hits.set(canvas, { boxes: boxes.sort((a, b) => Number(a.floor || 0) - Number(b.floor || 0) || (b.y + b.h) - (a.y + a.h)), closeup: !!visit.closeup });
     return true;
