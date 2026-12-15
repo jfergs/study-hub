@@ -70,6 +70,23 @@ const Progression = (() => {
   const emptyModule = () => ({ history: [], stats: {}, sessions: {}, active: {} });
   const concept = q => q.conceptId || q.id;
   const balance = data => Object.values(data.ledger).reduce((sum, event) => sum + event.delta, 0);
+  // Outfits upgrade three times (levels 2-4) per style; the level applies to all three characters of
+  // that style. A level needs its art, so outfit upgrades open style by style.
+  const outfitUpgrades = { 2: { price: 40, level: 3 }, 3: { price: 80, level: 6 }, 4: { price: 140, level: 10 } };
+  const outfitArt = new Set([]);
+  function lookLevel(data, look) {
+    let level = 1;
+    while (level < 4 && data.ledger[`look-level/${look}/${level + 1}`]) level++;
+    return level;
+  }
+  function upgradeOutfit(data, look, date) {
+    if (item(look)?.slot !== "look" || !data.owned.includes(look) || !outfitArt.has(look)) return false;
+    const next = lookLevel(data, look) + 1;
+    const rule = outfitUpgrades[next];
+    if (!rule || player(data).level < rule.level || balance(data) < rule.price) return false;
+    data.ledger[`look-level/${look}/${next}`] = { delta: -rule.price, xp: 0, date, rulesVersion: rules.version };
+    return true;
+  }
   function setVariant(data, variant) {
     if (!variants.includes(variant)) return false;
     data.design = { ...design(data), variant };
@@ -356,7 +373,8 @@ const Progression = (() => {
   function shareRoom(data) {
     const chosen = design(data);
     const room = chosen.room;
-    return { v: 1, l: chosen.look, c: chosen.variant, p: chosen.pet, r: room, t: roomTier(data, room),
+    const outfit = lookLevel(data, chosen.look);
+    return { v: 1, l: chosen.look, c: chosen.variant, p: chosen.pet, r: room, t: roomTier(data, room), ...(outfit > 1 ? { ll: outfit } : {}),
       f: roomFurniture(data, room).map(([id, piece]) => {
         const flags = (piece.manual ? 1 : 0) | ((piece.level - 1) << 1);
         return [id, Math.round(piece.s * 100), Math.round(piece.t * 100), ...(flags ? [flags] : [])];
@@ -389,7 +407,8 @@ const Progression = (() => {
     });
     if (!Array.isArray(share.a) || share.a.some(kind => !awardKinds.includes(kind)) || new Set(share.a).size !== share.a.length) bad();
     if (!Number.isInteger(share.lv) || share.lv < 1 || share.lv > 999) bad();
-    return { look, variant: share.c, pet, room, tier, pieces, awards: share.a, level: share.lv };
+    if (share.ll !== undefined && (!Number.isInteger(share.ll) || share.ll < 2 || share.ll > 4 || !outfitArt.has(look.id))) bad();
+    return { look, variant: share.c, pet, room, tier, pieces, awards: share.a, level: share.lv, outfit: share.ll || 1 };
   }
 
   // World exploration. Progress lives in data.world: places visited, people talked to, items collected.
@@ -734,6 +753,6 @@ const Progression = (() => {
   }
 
   return { worldOpen, worldMark, collectReward, shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
-    furnish, furnitureFor, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
+    furnish, furnitureFor, outfitUpgrades, outfitArt, lookLevel, upgradeOutfit, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;

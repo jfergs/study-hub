@@ -8,8 +8,10 @@ const StudyUI = (() => {
     const [kind, id] = key.split("/");
     return kind === "look" ? `art/looks/${id}.png` : kind === "pet" ? `art/pets/${id}.png` : `art/furniture/${id}.png`;
   };
-  const lookKey = (id, variant) => "look/" + id + "-" + variant;
-  const thumb = entry => entry.slot === "look" ? spritePath(lookKey(entry.id, Progression.design(current).variant)) :
+  // Upgraded outfits have their own art: <style>-<character>-<level>.png.
+  const lookKey = (id, variant, level = 1) => "look/" + id + "-" + variant + (level > 1 ? "-" + level : "");
+  const myLook = (id, variant) => lookKey(id, variant, current ? Progression.lookLevel(current, id) : 1);
+  const thumb = entry => entry.slot === "look" ? spritePath(myLook(entry.id, Progression.design(current).variant)) :
     entry.slot === "pet" ? (entry.id === "no-pet" ? "" : spritePath("pet/" + entry.id)) : roomArt(entry.id, Progression.roomTier(current, entry.id));
   const images = new Map();
   function image(path, onload) {
@@ -87,7 +89,7 @@ const StudyUI = (() => {
     document.querySelector("#hud-xp").style.width = Math.round(player.into / player.needed * 100) + "%";
     const canvas = document.querySelector("#hud-portrait");
     const equipped = Progression.design(current);
-    const look = image(spritePath(lookKey(equipped.look, equipped.variant)), () => StudioArt.portrait(canvas, look));
+    const look = image(spritePath(myLook(equipped.look, equipped.variant)), () => StudioArt.portrait(canvas, look));
     StudioArt.portrait(canvas, look);
   }
 
@@ -315,9 +317,11 @@ const StudyUI = (() => {
   }
 
   function sprites(items, furniture, redraw) {
-    const keys = [lookKey(items.look.id, items.variant)];
-    if (items.pet.id !== "no-pet") keys.push("pet/" + items.pet.id);
+    const keys = items.pet.id !== "no-pet" ? ["pet/" + items.pet.id] : [];
     const map = new Map(keys.map(key => [key, image(spritePath(key), redraw)]));
+    // The scene looks the character up by style and character; the art follows the outfit level.
+    const outfit = items.outfit ?? Progression.lookLevel(current, items.look.id);
+    map.set(lookKey(items.look.id, items.variant), image(spritePath(lookKey(items.look.id, items.variant, outfit)), redraw));
     // Upgraded starter pieces use the art for their level.
     for (const [id, piece] of furniture) map.set("furniture/" + id, image(piece.level > 1 ? `art/furniture/${id}-${piece.level}.png` : spritePath("furniture/" + id), redraw));
     return map;
@@ -345,7 +349,7 @@ const StudyUI = (() => {
     pet: Progression.item(design.pet), room: Progression.item(design.room) });
   const variantPicker = (lookId, chosen) => `<div class="variant-picker" role="group" aria-label="Choose your character">
     ${Progression.variants.map(key => `<button type="button" class="tile variant" data-variant="${key}" aria-pressed="${key === chosen}" aria-label="Character ${key}">
-      <img src="${spritePath(lookKey(lookId, key))}" alt=""></button>`).join("")}</div>`;
+      <img src="${spritePath(myLook(lookId, key))}" alt=""></button>`).join("")}</div>`;
   async function chooseVariant(variant, rerender) {
     try {
       await update(data => { if (!Progression.setVariant(data, variant)) throw new Error("That character is not available."); });
@@ -451,7 +455,7 @@ const StudyUI = (() => {
       <p id="save-status" role="status">${Object.values(current.modules).some(m => m.legacyWarning) ? "Some older progress could not be read. The original browser record was kept." : ""}</p>`;
     if (error) warning(error);
     const portrait = app.querySelector("#player-portrait");
-    const lookImage = image(spritePath(lookKey(items.look.id, items.variant)), () => StudioArt.portrait(portrait, lookImage));
+    const lookImage = image(spritePath(myLook(items.look.id, items.variant)), () => StudioArt.portrait(portrait, lookImage));
     StudioArt.portrait(portrait, lookImage);
 
     const scene = app.querySelector("#studio-preview");
@@ -722,7 +726,7 @@ const StudyUI = (() => {
       return;
     }
     if (location.hash !== hash) return;
-    const items = { look: room.look, variant: room.variant, pet: room.pet, room: room.room };
+    const items = { look: room.look, variant: room.variant, pet: room.pet, room: room.room, outfit: room.outfit };
     const name = room.room.tiers?.[room.tier - 1] || room.room.label;
     const title = room.level >= 10 ? "Scholar" : room.level >= 4 ? "Knowledge Explorer" : "Apprentice";
     app.innerHTML = `<section class="room-head">
@@ -741,7 +745,7 @@ const StudyUI = (() => {
       </div>
       <p class="muted">You’re visiting. Tap the floor to say hi and walk their character over. Nothing here changes your own room.</p>`;
     const portrait = app.querySelector("#visit-portrait");
-    const lookImage = image(spritePath(lookKey(room.look.id, room.variant)), () => StudioArt.portrait(portrait, lookImage));
+    const lookImage = image(spritePath(lookKey(room.look.id, room.variant, room.outfit)), () => StudioArt.portrait(portrait, lookImage));
     StudioArt.portrait(portrait, lookImage);
     const scene = app.querySelector("#studio-preview");
     const canvas = scene.querySelector("canvas");
@@ -1074,6 +1078,22 @@ const StudyUI = (() => {
     return head + `<button id="piece-upgrade" class="${ready ? "" : "secondary"}" ${ready ? "" : "disabled"}>${ready ? coin(18) + " " : ""}${esc(label)}</button>`;
   }
 
+  function outfitUpgrade(entry) {
+    if (!current.owned.includes(entry.id)) return "";
+    const level = Progression.lookLevel(current, entry.id);
+    const dots = [1, 2, 3, 4].map(n => `<span class="${n <= level ? "on" : ""}" aria-hidden="true"></span>`).join("");
+    const head = `<div class="piece-level"><span>Outfit level ${level} of 4</span><span class="level-dots">${dots}</span></div>`;
+    if (level >= 4) return head + `<p class="muted">Fully upgraded.</p>`;
+    if (!Progression.outfitArt.has(entry.id)) return head + `<p class="muted">Outfit upgrades for this style are coming soon.</p>`;
+    const rule = Progression.outfitUpgrades[level + 1];
+    const player = Progression.player(current);
+    const credits = Progression.balance(current);
+    const ready = player.level >= rule.level && credits >= rule.price;
+    const label = player.level < rule.level ? `Reach Level ${rule.level} to upgrade` :
+      credits < rule.price ? `Need ${rule.price - credits} more to upgrade` : `Upgrade outfit to level ${level + 1} · ${rule.price}`;
+    return head + `<button id="outfit-upgrade" class="${ready ? "" : "secondary"}" ${ready ? "" : "disabled"}>${ready ? coin(18) + " " : ""}${esc(label)}</button>`;
+  }
+
   async function shop(requested) {
     const tab = Object.hasOwn(shopTabs, requested) ? requested : "looks";
     const hash = location.hash;
@@ -1112,6 +1132,7 @@ const StudyUI = (() => {
           <button id="shop-action" ${state.enabled ? "" : "disabled"}>${state.price && state.enabled ? coin(18) + " " : ""}${esc(state.action)}</button>
           ${tab === "rooms" ? upgradeButton(selected) : ""}
           ${tab === "decor" ? pieceUpgrade(selected) : ""}
+          ${tab === "looks" ? outfitUpgrade(selected) : ""}
           <p id="save-status" role="status"></p>
         </div>
       </section>
@@ -1144,6 +1165,16 @@ const StudyUI = (() => {
     app.querySelectorAll("[data-style]").forEach(button => {
       button.onclick = () => { decorStyle = button.dataset.style; delete shopSelection.decor; shop(tab); };
     });
+    const outfitButton = app.querySelector("#outfit-upgrade");
+    if (outfitButton) outfitButton.onclick = async () => {
+      outfitButton.disabled = true;
+      try {
+        await update(data => { if (!Progression.upgradeOutfit(data, selected.id, now())) throw new Error("This upgrade is not available yet."); });
+        await shop(tab);
+        const status = document.querySelector("#save-status");
+        if (status) status.textContent = `${selected.label} outfit upgraded!`;
+      } catch (error) { warning(error); }
+    };
     const pieceButton = app.querySelector("#piece-upgrade");
     if (pieceButton) pieceButton.onclick = async () => {
       pieceButton.disabled = true;

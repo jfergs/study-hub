@@ -452,3 +452,23 @@ P.fourthTierArt.delete("cottagecore");
 for (const theme of P.fourthTierArt) assert(fs.existsSync(`art/rooms/${theme}-4.png`), "missing tier 4 art for " + theme);
 for (const room of P.cosmetics.filter(entry => entry.slot === "room" && entry.theme)) assert.equal(room.tiers.length, 4, "four tier names for " + room.id);
 console.log("Starter kits, furniture upgrades, mix and match and tier 4 checks passed.");
+
+// Outfits upgrade three times per style once the art exists; all three characters share the level.
+const dresser = P.fresh();
+dresser.ledger.seed = { delta: 500, xp: P.levelStart(10), date: day1 };
+assert.equal(P.upgradeOutfit(dresser, "light-academia", day1), false, "no outfit art yet");
+P.outfitArt.add("light-academia");
+assert.equal(P.upgradeOutfit(dresser, "goth", day1), false, "must own the style");
+for (const level of [2, 3, 4]) assert(P.upgradeOutfit(dresser, "light-academia", day1), "outfit level " + level);
+assert.equal(P.upgradeOutfit(dresser, "light-academia", day1), false);
+assert.equal(P.lookLevel(dresser, "light-academia"), 4);
+assert.equal(P.balance(dresser), 500 - 40 - 80 - 140);
+const dressedShare = JSON.parse(JSON.stringify(P.shareRoom(dresser)));
+assert.equal(P.readShare(dressedShare).outfit, 4);
+assert.throws(() => P.readShare({ ...dressedShare, ll: 7 }), /not valid/);
+P.outfitArt.delete("light-academia");
+assert.throws(() => P.readShare(dressedShare), /not valid/, "levels need art on the visitor's device too");
+for (const look of P.outfitArt) for (const v of P.variants) for (const level of [2, 3, 4]) {
+  assert(fs.existsSync(`art/looks/${look}-${v}-${level}.png`), `missing outfit art ${look}-${v}-${level}`);
+}
+console.log("Outfit upgrade checks passed.");
