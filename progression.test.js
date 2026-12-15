@@ -248,6 +248,32 @@ assert.throws(() => P.validateBackup({ ...shopper, equipped: "goth" }));
 assert.throws(() => P.validateBackup({ ...shopper, design: { look: "hacker", pet: "owl", room: "room-cottagecore" } }));
 assert.throws(() => P.validateBackup({ ...shopper, design: { ...shopper.design, variant: "other" } }));
 assert.throws(() => P.validateBackup({ ...data, modules: { invalid: {} } }));
+// Room sharing round-trips and rejects anything outside the catalog or the room's limits.
+const host = P.fresh();
+host.ledger.seed = { delta: 300, xp: P.levelStart(4), date: day1 };
+P.buy(host, "skater", day1);
+P.setVariant(host, "2");
+P.furnish(host, "room-cottagecore", "cottagecore-bed", day1);
+P.furnish(host, "room-cottagecore", "cottagecore-lamp", day1);
+P.moveFurniture(host, "room-cottagecore", "cottagecore-lamp", .3, .7);
+host.badges["first-session"] = { label: "x", date: day1 };
+host.badges["us-civics-federalism/boss"] = { label: "x", date: day1 };
+const shared = JSON.parse(JSON.stringify(P.shareRoom(host)));
+assert.deepEqual(Object.keys(shared).sort(), ["a", "c", "f", "l", "lv", "p", "r", "t", "v"], "only room details are shared");
+const visit = P.readShare(shared);
+assert.equal(visit.look.id, "skater");
+assert.equal(visit.variant, "2");
+assert.equal(visit.room.id, "room-cottagecore");
+assert.equal(visit.level, 4);
+assert.deepEqual(visit.pieces.map(([id]) => id), ["cottagecore-bed", "cottagecore-lamp"]);
+assert.deepEqual([visit.pieces[1][1].s, visit.pieces[1][1].t], [.3, .7]);
+assert.deepEqual(visit.awards, ["first-session", "boss"]);
+for (const broken of [{ ...shared, v: 2 }, { ...shared, l: "nobody" }, { ...shared, r: "room-gamer", f: shared.f }, { ...shared, t: 4 },
+  { ...shared, f: [["lamp", 50, 50]] }, { ...shared, f: [["cottagecore-bed", 500, 50]] }, { ...shared, f: Array(7).fill(["cottagecore-bed", 1, 1]) },
+  { ...shared, a: ["hacked"] }, { ...shared, lv: -1 }, null, "text"]) {
+  assert.throws(() => P.readShare(broken), /not valid/);
+}
+
 // Every redrawn piece has something to do in the room (rugs excepted), and theme names never trigger a match.
 global.matchMedia = () => ({ matches: false });
 const RoomLife = new Function(fs.readFileSync("room-life.js", "utf8") + ";return RoomLife")();

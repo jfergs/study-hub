@@ -187,6 +187,39 @@ const Progression = (() => {
     ((data.layout ||= {})[room] ||= {})[id] = [clamp(s), clamp(t)];
     return true;
   }
+  // Room sharing. A share holds only what is needed to rebuild the room on another device: no names,
+  // scores or study history. It is checked strictly when read, since anyone can edit a code.
+  const awardKinds = ["first-session", "ten", "unstoppable", "century", "redemption", "campaign", "boss", "perfect", "champion"];
+  function shareRoom(data) {
+    const chosen = design(data);
+    const room = chosen.room;
+    return { v: 1, l: chosen.look, c: chosen.variant, p: chosen.pet, r: room, t: roomTier(data, room),
+      f: roomFurniture(data, room).map(([id, piece]) => [id, Math.round(piece.s * 100), Math.round(piece.t * 100)]),
+      a: [...new Set(Object.keys(data.badges).map(id => id.split("/").pop()))].filter(kind => awardKinds.includes(kind)),
+      lv: player(data).level };
+  }
+  function readShare(share) {
+    const bad = () => { throw new Error("This room code is not valid."); };
+    if (!share || typeof share !== "object" || share.v !== 1) bad();
+    const look = item(share.l), pet = item(share.p), room = item(share.r);
+    if (look?.slot !== "look" || pet?.slot !== "pet" || room?.slot !== "room" || !variants.includes(share.c)) bad();
+    const tier = share.t;
+    if (!Number.isInteger(tier) || tier < 1 || tier > room.tiers.length) bad();
+    const allowed = furnitureFor(room.id);
+    if (!Array.isArray(share.f) || share.f.length > capacity[tier]) bad();
+    const seen = new Set();
+    const pieces = share.f.map(entry => {
+      if (!Array.isArray(entry) || entry.length !== 3 || !allowed.includes(entry[0]) || seen.has(entry[0])) bad();
+      const [id, s, t] = entry;
+      if (![s, t].every(v => Number.isInteger(v) && v >= 0 && v <= 100)) bad();
+      seen.add(id);
+      return [id, { ...furniture[id], s: Math.max(.08, Math.min(.92, s / 100)), t: Math.max(.08, Math.min(.92, t / 100)) }];
+    });
+    if (!Array.isArray(share.a) || share.a.some(kind => !awardKinds.includes(kind)) || new Set(share.a).size !== share.a.length) bad();
+    if (!Number.isInteger(share.lv) || share.lv < 1 || share.lv > 999) bad();
+    return { look, variant: share.c, pet, room, tier, pieces, awards: share.a, level: share.lv };
+  }
+
   // Room upgrades: tier 2 and tier 3 cost credits and need a minimum level.
   const tierRules = { 2: { price: 60, level: 3 }, 3: { price: 120, level: 7 } };
   function roomTier(data, room) {
@@ -495,7 +528,7 @@ const Progression = (() => {
       ...(data.powerups ? { powerups: data.powerups } : {}), ...(data.layout ? { layout: data.layout } : {}) };
   }
 
-  return { fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
+  return { shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
     furnish, furnitureFor, roomFurniture, moveFurniture, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;

@@ -14,7 +14,7 @@ function cardsView(g){const topics=[...new Set(g.flashcards.map(c=>c.topic))];co
 async function route() {
   const [view, id, arg] = (location.hash.slice(1) || "profile").split("/");
   const g = guide(id);
-  const section = { profile: "room", shop: "shop", parent: "stats", campaign: "quest", "chapter-notes": "quest",
+  const section = { profile: "room", visit: "room", shop: "shop", parent: "stats", campaign: "quest", "chapter-notes": "quest",
     chapter: "quest", boss: "quest", quest: "quest", adaptive: "quest", exam: "quest", result: "quest" }[view] || "study";
   document.querySelectorAll("[data-dock]").forEach(link => {
     if (link.dataset.dock === section) link.setAttribute("aria-current", "page");
@@ -23,6 +23,7 @@ async function route() {
   if (view === "profile") await StudyUI.profile();
   else if (view === "shop") await StudyUI.shop(id);
   else if (view === "parent") await StudyUI.extraView(view);
+  else if (view === "visit") await StudyUI.visit(id);
   else if (!g) { home(); void StudyUI.refresh(); }
   else if (view === "guide") {
     await StudyUI.refresh();

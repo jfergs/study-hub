@@ -328,7 +328,7 @@ const StudyUI = (() => {
   function paint(canvas, items, furniture, visit, redraw) {
     const tier = visit.tier || Progression.roomTier(current, items.room.id);
     const background = image(roomArt(items.room.id, tier), redraw);
-    const awards = awardsEarned();
+    const awards = visit.shareAwards ? visit.shareAwards.map(kind => [kind, awardKinds.indexOf(kind)]) : awardsEarned();
     const art = sprites(items, furniture, redraw);
     if (StudyArtManifest.awards) {
       art.set("award/shelf", image("art/awards/shelf.png", redraw));
@@ -416,6 +416,16 @@ const StudyUI = (() => {
         <span class="muted">Drag furniture in the room, or pick a piece and use the arrows.</span>
       </div>
       <p id="room-message" class="muted" role="status">Your character wanders on their own. Tap the floor or use the arrows to take over.</p>
+      <section class="share-card">
+        <h2>Share your room</h2>
+        <p class="muted">Friends open your link to visit your room on their own device. It shares your character, room, furniture and awards, nothing else.</p>
+        <div class="actions"><button id="share-room">Share my room</button></div>
+        <p id="share-status" role="status"></p>
+        <form id="visit-form" class="visit-form">
+          <label for="visit-code">Visit a friend: paste their link or code</label>
+          <div class="visit-row"><input id="visit-code" autocomplete="off" spellcheck="false" placeholder="Room link or code"><button class="secondary">Visit</button></div>
+        </form>
+      </section>
       <h2 class="section-title">Your style</h2>
       <div class="tile-grid">${owned("look").map(tile).join("")}
         <a class="tile tile-more" href="#shop/looks"><img src="art/icons/coins.png" alt=""><span>More styles</span><small>Shop</small></a></div>
@@ -575,6 +585,31 @@ const StudyUI = (() => {
     navButtons.forEach(button => { button.disabled = closeup; });
     requestAnimationFrame(tick);
     app.querySelectorAll("[data-variant]").forEach(button => { button.onclick = () => chooseVariant(button.dataset.variant, profile); });
+    app.querySelector("#share-room").onclick = async () => {
+      const status = app.querySelector("#share-status");
+      try {
+        const link = location.origin + location.pathname + "#visit/" + await encodeShare(Progression.shareRoom(current));
+        if (navigator.share) {
+          try { await navigator.share({ title: "Visit my StudyHub room", url: link }); status.textContent = "Shared."; return; }
+          catch (error) { if (error.name === "AbortError") return; }
+        }
+        await navigator.clipboard.writeText(link);
+        status.textContent = "Link copied. Paste it in a message to a friend.";
+      } catch {
+        status.textContent = "Copy this link: ";
+        const field = document.createElement("input");
+        field.readOnly = true;
+        field.value = location.origin + location.pathname + "#visit/" + await encodeShare(Progression.shareRoom(current));
+        status.append(field);
+        field.select();
+      }
+    };
+    app.querySelector("#visit-form").onsubmit = event => {
+      event.preventDefault();
+      const value = app.querySelector("#visit-code").value.trim();
+      const code = value.includes("#visit/") ? value.split("#visit/")[1] : value;
+      if (code) location.hash = "#visit/" + code.replace(/[^A-Za-z0-9._-]/g, "");
+    };
     app.querySelectorAll("[data-equip]").forEach(button => {
       button.onclick = async () => {
         const id = button.dataset.equip;
@@ -590,6 +625,86 @@ const StudyUI = (() => {
         }
       };
     });
+  }
+
+  // Share codes: compact JSON, compressed when the browser can, in URL-safe base64. "1." = compressed, "0." = plain.
+  const toBase64Url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const fromBase64Url = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  async function pipe(bytes, stream) {
+    return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  }
+  async function encodeShare(share) {
+    const bytes = new TextEncoder().encode(JSON.stringify(share));
+    if (typeof CompressionStream === "function") return "1." + toBase64Url(await pipe(bytes, new CompressionStream("deflate-raw")));
+    return "0." + toBase64Url(bytes);
+  }
+  async function decodeShare(code) {
+    if (!/^[01]\.[A-Za-z0-9_-]{8,4000}$/.test(code)) throw new Error("This room code is not valid.");
+    let bytes = fromBase64Url(code.slice(2));
+    if (code[0] === "1") {
+      if (typeof DecompressionStream !== "function") throw new Error("This browser is too old to open room codes.");
+      bytes = await pipe(bytes, new DecompressionStream("deflate-raw"));
+    }
+    if (bytes.length > 20000) throw new Error("This room code is not valid.");
+    return Progression.readShare(JSON.parse(new TextDecoder().decode(bytes)));
+  }
+
+  async function visitRoom(code) {
+    const hash = location.hash;
+    let room;
+    try {
+      await update();
+      room = await decodeShare(code || "");
+    } catch (error) {
+      if (location.hash === hash) app.innerHTML = `<section class="card notice"><h1>Can’t open this room</h1>
+        <p role="alert">${esc(error.message === "This room code is not valid." || error.message.startsWith("This browser") ? error.message : "This room code is not valid.")}</p>
+        <a class="button" href="#profile">Back to my room</a></section>`;
+      return;
+    }
+    if (location.hash !== hash) return;
+    const items = { look: room.look, variant: room.variant, pet: room.pet, room: room.room };
+    const name = room.room.tiers?.[room.tier - 1] || room.room.label;
+    const title = room.level >= 10 ? "Scholar" : room.level >= 4 ? "Knowledge Explorer" : "Apprentice";
+    app.innerHTML = `<section class="room-head">
+        <div><div class="eyebrow">Visiting a friend · ${esc(room.room.label)}${room.room.tiers?.length > 1 ? ` · Tier ${room.tier}` : ""}</div>
+          <h1>${esc(name)}</h1></div>
+        <div class="actions"><a class="button secondary" href="#profile">Back to my room</a></div>
+      </section>
+      <section class="player-card visit-card">
+        <canvas class="portrait" id="visit-portrait" width="96" height="96" aria-hidden="true"></canvas>
+        <div class="player-meter"><strong>Level ${room.level} · ${esc(title)}</strong>
+          <small>${room.awards.length} award${room.awards.length === 1 ? "" : "s"} on the shelf · ${room.pieces.length} piece${room.pieces.length === 1 ? "" : "s"} of furniture</small></div>
+      </section>
+      <div id="studio-preview" class="studio-scene" role="img" aria-label="A friend’s ${esc(room.look.label)} character in the ${esc(name)}">
+        <canvas width="720" height="600"></canvas>
+        <div id="studio-fallback" class="studio-fallback" hidden>Loading the room…</div>
+      </div>
+      <p class="muted">You’re visiting. Tap the floor to say hi and walk their character over. Nothing here changes your own room.</p>`;
+    const portrait = app.querySelector("#visit-portrait");
+    const lookImage = image(spritePath(lookKey(room.look.id, room.variant)), () => StudioArt.portrait(portrait, lookImage));
+    StudioArt.portrait(portrait, lookImage);
+    const scene = app.querySelector("#studio-preview");
+    const canvas = scene.querySelector("canvas");
+    const visit = { position: { s: .55, t: .55 }, lit: false, watered: {} };
+    const frame = () => StudioArt.layout(room.room.id, image(roomArt(room.room.id, room.tier)), room.tier, !!room.room.shell);
+    const life = RoomLife.create({ visit, pieces: () => room.pieces, frame, clamp: StudioArt.clamp, toScreen: StudioArt.toScreen });
+    canvas.onclick = event => {
+      const bounds = canvas.getBoundingClientRect();
+      const spot = StudioArt.toFloor(frame(), (event.clientX - bounds.left) / bounds.width * StudioArt.UNITS.w,
+        (event.clientY - bounds.top) / bounds.height * StudioArt.UNITS.h);
+      if (StudioArt.onFloor(spot)) life.goTo(spot);
+    };
+    let last = performance.now();
+    function tick(now) {
+      if (!scene.isConnected) return;
+      life.update((now - last) / 1000, now);
+      last = now;
+      const drawn = paint(canvas, items, room.pieces, { ...visit, tier: room.tier, shareAwards: room.awards }, () => {});
+      canvas.hidden = !drawn;
+      scene.querySelector("#studio-fallback").hidden = drawn;
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
   }
 
   async function result(g, id) {
@@ -923,5 +1038,5 @@ const StudyUI = (() => {
     app.querySelectorAll('[aria-disabled="true"]').forEach(link => { link.onclick = event => event.preventDefault(); });
   }
 
-  return { practice, profile, progress, refresh, result, chapters, extraView, shop };
+  return { visit: visitRoom, practice, profile, progress, refresh, result, chapters, extraView, shop };
 })();
