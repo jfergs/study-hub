@@ -109,6 +109,8 @@ const Progression = (() => {
   // hairless body plus a hair layer; "own" keeps the character's original hair. Styles appear here as
   // their art is added (art/hair/<id>.png), and layered bodies as art/looks/<style>-<n>[-<level>]-body.png.
   const hairStyles = [];
+  // Styles whose characters have a back view (art/looks/<style>-<n>[-<level>]-back.png).
+  const backArt = new Set([]);
   const layeredLooks = new Set([]);
   function setHair(data, hair) {
     if (hair !== "own" && !hairStyles.some(style => style.id === hair)) return false;
@@ -787,6 +789,6 @@ const Progression = (() => {
   }
 
   return { worldOpen, worldMark, collectReward, shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
-    furnish, furnitureFor, hairStyles, layeredLooks, setHair, petUpgrades, petArt, petLevel, upgradePet, outfitUpgrades, outfitArt, lookLevel, upgradeOutfit, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
+    furnish, furnitureFor, backArt, hairStyles, layeredLooks, setHair, petUpgrades, petArt, petLevel, upgradePet, outfitUpgrades, outfitArt, lookLevel, upgradeOutfit, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;

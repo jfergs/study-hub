@@ -48,10 +48,13 @@ const RoomLife = (() => {
       const length = Math.hypot(ds, dt) || 1;
       return clamp({ s: piece.s + ds / length * .15, t: piece.t + dt / length * .15 });
     }
+    // Face the way we're walking: left or right on screen, and away from the viewer when heading
+    // toward the back of the room (the back view is used when the character has one).
     function face(target) {
-      const [x0] = toScreen(frame(), visit.position);
-      const [x1] = toScreen(frame(), target);
+      const [x0, y0] = toScreen(frame(), visit.position);
+      const [x1, y1] = toScreen(frame(), target);
       if (Math.abs(x1 - x0) > .4) visit.facing = x1 < x0 ? "left" : "right";
+      visit.away = y1 < y0 - .5;
     }
     function goTo(target, { manual = false, piece = null } = {}) {
       state.mode = "walk";
@@ -128,12 +131,15 @@ const RoomLife = (() => {
     }
     // Body motion: a bouncy, swaying walk; gentle breathing at rest; slower breathing when napping.
     function animate(dt, now) {
-      const pose = { bob: 0, tilt: 0, squash: 1, lift: 0 };
+      const pose = { bob: 0, tilt: 0, squash: 1, lift: 0, stride: 0 };
+      if (state.mode !== "walk") visit.away = false;
       if (!reduced) {
         if (state.mode === "walk") {
           state.walkPhase = (state.walkPhase || 0) + dt * (state.manual ? 13 : 10);
-          pose.bob = Math.abs(Math.sin(state.walkPhase)) * .05;
-          pose.tilt = Math.sin(state.walkPhase) * .05;
+          // Legs swing in the drawing (stride); the body bobs once per step and sways a little.
+          pose.stride = Math.sin(state.walkPhase);
+          pose.bob = Math.abs(Math.sin(state.walkPhase)) * .03;
+          pose.tilt = Math.sin(state.walkPhase) * .025;
         } else {
           const breath = Math.sin(now / (visit.emote?.icon === "zzz" ? 900 : 550));
           pose.squash = 1 + breath * (visit.emote?.icon === "zzz" ? .02 : .012);

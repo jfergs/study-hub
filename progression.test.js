@@ -503,3 +503,7 @@ P.hairStyles.pop();
 for (const style of P.hairStyles) assert(fs.existsSync(`art/hair/${style.id}.png`), "missing hair art " + style.id);
 for (const look of P.layeredLooks) for (const v of P.variants) assert(fs.existsSync(`art/looks/${look}-${v}-body.png`), `missing body ${look}-${v}`);
 console.log("Hair checks passed.");
+
+// Back views for walking away from the viewer, style by style as the art exists.
+for (const look of P.backArt) for (const v of P.variants) assert(fs.existsSync(`art/looks/${look}-${v}-back.png`), `missing back view ${look}-${v}`);
+console.log("Back view checks passed.");

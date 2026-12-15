@@ -224,6 +224,24 @@ const StudioArt = (() => {
     ctx.restore();
   }
 
+  // Draws a standing figure with its feet at (0, 0). While walking (stride from -1 to 1), the legs are
+  // drawn as two halves that lift and step in turn, so one drawing walks without extra frames.
+  const legLine = .82;
+  function walker(ctx, image, height, stride) {
+    const w = height * image.naturalWidth / image.naturalHeight;
+    if (!stride) { ctx.drawImage(image, -w / 2, -height, w, height); return; }
+    const nw = image.naturalWidth, nh = image.naturalHeight;
+    const cut = Math.round(nh * legLine);
+    const top = height * legLine;
+    ctx.drawImage(image, 0, 0, nw, cut, -w / 2, -height, w, top);
+    const legH = height - top;
+    const half = Math.round(nw / 2);
+    const lift = height * .045, reach = w * .05;
+    const left = Math.max(0, stride), right = Math.max(0, -stride);
+    ctx.drawImage(image, 0, cut, half, nh - cut, -w / 2 + stride * reach, -legH - left * lift, w / 2, legH);
+    ctx.drawImage(image, half, cut, nw - half, nh - cut, 0 - stride * reach, -legH - right * lift, w / 2, legH);
+  }
+
   function draw(canvas, items, background, visit = {}) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return false;
@@ -384,15 +402,17 @@ const StudioArt = (() => {
     const height = figureHeight(frame, position);
     const motion = visit.motion || { bob: (visit.step || 0) * .025, tilt: 0, squash: 1, lift: 0 };
     const facing = visit.facing === "left";
+    // Walking away from the viewer shows the back view, when the character has one.
+    const backImage = sprites.get("look/" + items.look.id + "-" + (items.variant || "1") + ":back");
+    const figure = visit.away && ready(backImage) ? backImage : lookImage;
     scenery.push({ y: py, paint: () => {
       shadow(px, py, height * .45 * (1 - motion.bob));
-      if (!ready(lookImage)) return;
-      const w = height * lookImage.naturalWidth / lookImage.naturalHeight;
+      if (!ready(figure)) return;
       ctx.save();
       ctx.translate(px, py - motion.bob * height + motion.lift * height * .5);
       ctx.rotate(motion.tilt);
       ctx.scale(facing ? -1 : 1, motion.squash);
-      ctx.drawImage(lookImage, -w / 2, -height, w, height);
+      walker(ctx, figure, height, motion.stride || 0);
       ctx.restore();
     } });
     const petImage = items.pet.id !== "no-pet" && sprites.get("pet/" + items.pet.id);

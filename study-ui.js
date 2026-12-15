@@ -19,12 +19,13 @@ const StudyUI = (() => {
   let layers = null;
   fetch("art/layers.json").then(response => response.ok ? response.json() : null).then(data => { layers = data; }).catch(() => {});
   const composites = new Map();
-  function character(look, variant, level, hair, onload) {
-    const plain = image(spritePath(lookKey(look, variant, level)), onload);
+  // view is "" for the front or "-back" for the back view (back hair is art/hair/<id>-back.png).
+  function character(look, variant, level, hair, onload, view = "") {
+    const plain = image(view ? `art/looks/${look}-${variant}${level > 1 ? "-" + level : ""}${view}.png` : spritePath(lookKey(look, variant, level)), onload);
     if (!hair || !layers || !Progression.layeredLooks.has(look)) return plain;
-    const bodyName = `${look}-${variant}${level > 1 ? "-" + level : ""}-body`;
+    const bodyName = `${look}-${variant}${level > 1 ? "-" + level : ""}-body${view}`;
     const bodyAnchor = layers.bodies?.[bodyName];
-    const hairAnchor = layers.hair?.[hair];
+    const hairAnchor = layers.hair?.[hair + view];
     if (!bodyAnchor || !hairAnchor) return plain;
     const key = bodyName + "+" + hair;
     if (composites.has(key)) {
@@ -36,7 +37,7 @@ const StudyUI = (() => {
     composites.set(key, result);
     if (onload) result.addEventListener("load", onload, { once: true });
     const body = image(`art/looks/${bodyName}.png`);
-    const strands = image(`art/hair/${hair}.png`);
+    const strands = image(`art/hair/${hair}${view}.png`);
     const build = () => {
       if (!(body.complete && body.naturalWidth && strands.complete && strands.naturalWidth)) return;
       const [bx, btop, bw] = bodyAnchor;
@@ -375,6 +376,9 @@ const StudyUI = (() => {
     const outfit = items.outfit ?? Progression.lookLevel(current, items.look.id);
     const hair = items.hair !== undefined ? items.hair : Progression.design(current).hair;
     map.set(lookKey(items.look.id, items.variant), character(items.look.id, items.variant, outfit, hair === "own" ? undefined : hair, redraw));
+    if (Progression.backArt.has(items.look.id)) {
+      map.set(lookKey(items.look.id, items.variant) + ":back", character(items.look.id, items.variant, outfit, hair === "own" ? undefined : hair, redraw, "-back"));
+    }
     // Upgraded starter pieces use the art for their level.
     for (const [id, piece] of furniture) map.set("furniture/" + id, image(piece.level > 1 ? `art/furniture/${id}-${piece.level}.png` : spritePath("furniture/" + id), redraw));
     return map;
