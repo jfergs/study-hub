@@ -303,9 +303,9 @@ fieldset { min-width: 0; }
   .dpad { grid-template-columns: repeat(4, minmax(0, 1fr)); flex: 1 1 100%; }
 }
 
-/* Presentation picker */
+/* Character picker */
 .variant-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; max-width: 420px; }
-.variant-picker .tile { min-height: 132px; }
+.variant-picker .tile { min-height: 112px; }
 .variant-picker .tile > img { height: 92px; }
 .shop-detail .variant-picker { margin: .4rem 0 .2rem; }
 .shop-detail .variant-picker .tile { min-height: 104px; padding: .35rem .2rem; }
@@ -323,3 +323,4 @@ fieldset { min-width: 0; }
 .studio-scene { background: radial-gradient(ellipse at 50% 60%, #3a2c4e, #1d1530 70%); }
 .room-head .actions { flex-wrap: wrap; gap: .45rem; }
 .room-head .actions > * { flex: 0 0 auto; width: auto; min-height: 42px; padding: .35rem .8rem; font-size: 1.15rem; }
+.shop-preview { scroll-margin-top: 76px; }

@@ -149,13 +149,13 @@ assert.equal(P.buy(shopper, "witchcore", day1), false, "needs level 5");
 assert.equal(P.buy(shopper, "supreme-court", day1), false, "needs Subject Champion");
 assert.equal(P.buy(shopper, "robot", day1), true);
 assert.equal(P.buy(shopper, "room-witchcore", day1), false, "not enough credits");
-assert.deepEqual(P.design(shopper), { look: "hacker", variant: "f", pet: "robot", room: "room-cottagecore" });
-assert.equal(P.setVariant(shopper, "nb"), true);
+assert.deepEqual(P.design(shopper), { look: "hacker", variant: "1", pet: "robot", room: "room-cottagecore" });
+assert.equal(P.setVariant(shopper, "3"), true);
 assert.equal(P.setVariant(shopper, "x"), false);
 assert.equal(P.buy(shopper, "skater", day1), true);
-assert.deepEqual(P.design(shopper), { look: "skater", variant: "nb", pet: "robot", room: "room-cottagecore" }, "presentation carries across looks");
+assert.deepEqual(P.design(shopper), { look: "skater", variant: "3", pet: "robot", room: "room-cottagecore" }, "the character choice carries across styles");
 assert.equal(P.buy(shopper, "hacker", day1), true);
-for (const look of P.cosmetics.filter(item => item.slot === "look")) for (const v of Object.keys(P.variants)) {
+for (const look of P.cosmetics.filter(item => item.slot === "look")) for (const v of P.variants) {
   assert(fs.existsSync(`art/looks/${look.id}-${v}.png`), `missing art for ${look.id}-${v}`);
 }
 shopper.ledger.xp = { delta: 0, xp: P.levelStart(5), date: day1 };
@@ -191,12 +191,12 @@ for (const room of P.cosmetics.filter(item => item.slot === "room" && item.theme
 
 // Version 2 profiles keep their rooms and furniture under the new room IDs.
 const v2 = { version: 2, modules: {}, badges: {}, equipped: "hacker", owned: ["light-academia", "no-pet", "study-nook", "hacker", "library"],
-  design: { look: "hacker", variant: "m", pet: "no-pet", room: "library" },
+  design: { look: "hacker", variant: "m", pet: "no-pet", room: "library" }, // saved before characters were numbered
   ledger: { seed: { delta: 300, xp: 0, date: day1 }, "item/hacker": { delta: -100, xp: 0, date: day1 }, "item/library": { delta: -50, xp: 0, date: day1 },
     "furniture/library/lamp": { delta: -25, xp: 0, date: day1 } } };
 const moved = P.validateBackup(JSON.parse(JSON.stringify(v2)));
 assert.equal(moved.version, 3);
-assert.deepEqual(P.design(moved), { look: "hacker", variant: "m", pet: "no-pet", room: "room-light-academia" });
+assert.deepEqual(P.design(moved), { look: "hacker", variant: "2", pet: "no-pet", room: "room-light-academia" });
 assert(moved.owned.includes("room-cottagecore") && moved.owned.includes("room-light-academia"));
 assert.deepEqual(P.roomFurniture(moved, "room-light-academia").map(([id]) => id), ["lamp"]);
 assert.equal(P.balance(moved), 125);
@@ -217,7 +217,7 @@ const v1 = { version: 1, modules: {}, badges: {}, equipped: "owl",
 const restored = P.validateBackup(JSON.parse(JSON.stringify(v1)));
 assert.equal(restored.version, 3);
 assert.equal(P.balance(restored), 100 - 40);
-assert.deepEqual(P.design(restored), { look: "light-academia", variant: "f", pet: "no-pet", room: "room-light-academia" });
+assert.deepEqual(P.design(restored), { look: "light-academia", variant: "1", pet: "no-pet", room: "room-light-academia" });
 assert.equal(P.player(restored).xp, 500, "refunds give no XP");
 const upgraded = P.upgrade(JSON.parse(JSON.stringify(v1)));
 assert.equal(P.upgrade(upgraded), upgraded, "upgrading twice is a no-op");

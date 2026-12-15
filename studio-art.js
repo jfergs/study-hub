@@ -50,7 +50,7 @@ const StudioArt = (() => {
     const ctx = canvas.getContext("2d");
     if (!ctx) return false;
     const sprites = visit.sprites || new Map();
-    const lookImage = sprites.get("look/" + items.look.id + "-" + (items.variant || "f"));
+    const lookImage = sprites.get("look/" + items.look.id + "-" + (items.variant || "1"));
     if (!ready(lookImage)) return false;
     const frame = layout(items.room.id, background);
     const position = clamp(visit.position || { s: .55, t: .55 });

@@ -327,12 +327,12 @@ const StudyUI = (() => {
 
   const resolve = design => ({ look: Progression.item(design.look), variant: design.variant,
     pet: Progression.item(design.pet), room: Progression.item(design.room) });
-  const variantPicker = (lookId, chosen) => `<div class="variant-picker" role="group" aria-label="Presentation">
-    ${Object.entries(Progression.variants).map(([key, label]) => `<button type="button" class="tile variant" data-variant="${key}" aria-pressed="${key === chosen}">
-      <img src="${spritePath(lookKey(lookId, key))}" alt=""><span>${label}</span></button>`).join("")}</div>`;
+  const variantPicker = (lookId, chosen) => `<div class="variant-picker" role="group" aria-label="Choose your character">
+    ${Progression.variants.map(key => `<button type="button" class="tile variant" data-variant="${key}" aria-pressed="${key === chosen}" aria-label="Character ${key}">
+      <img src="${spritePath(lookKey(lookId, key))}" alt=""></button>`).join("")}</div>`;
   async function chooseVariant(variant, rerender) {
     try {
-      await update(data => { if (!Progression.setVariant(data, variant)) throw new Error("Unknown presentation."); });
+      await update(data => { if (!Progression.setVariant(data, variant)) throw new Error("That character is not available."); });
       await rerender();
       app.querySelector(`[data-variant="${variant}"]`)?.focus();
     } catch (failure) { warning(failure); }
@@ -398,12 +398,11 @@ const StudyUI = (() => {
         <button id="avatar-zoom" class="secondary" aria-pressed="${closeup}">Close-up</button>
       </div>
       <p id="room-message" class="muted" role="status">Tap the floor or use the arrows to walk around.</p>
-      <h2 class="section-title">How your character presents</h2>
-      ${variantPicker(items.look.id, items.variant)}
-      <p class="muted">Every look comes in all three. Your choice carries over when you change looks.</p>
-      <h2 class="section-title">Your looks</h2>
+      <h2 class="section-title">Your style</h2>
       <div class="tile-grid">${owned("look").map(tile).join("")}
-        <a class="tile tile-more" href="#shop/looks"><img src="art/icons/coins.png" alt=""><span>More looks</span><small>Shop</small></a></div>
+        <a class="tile tile-more" href="#shop/looks"><img src="art/icons/coins.png" alt=""><span>More styles</span><small>Shop</small></a></div>
+      <h2 class="section-title">Pick your ${esc(items.look.label)} character</h2>
+      ${variantPicker(items.look.id, items.variant)}
       <h2 class="section-title">Pets</h2>
       <div class="tile-grid">${owned("pet").map(tile).join("")}
         <a class="tile tile-more" href="#shop/pets"><img src="art/pets/owl.png" alt=""><span>Adopt a pet</span><small>Shop</small></a></div>
@@ -533,7 +532,7 @@ const StudyUI = (() => {
     else app.innerHTML = `${back(g)}<h1>Result unavailable</h1>`;
   }
 
-  const shopTabs = { looks: "Looks", pets: "Pets", rooms: "Rooms", decor: "Décor", supplies: "Supplies" };
+  const shopTabs = { looks: "Styles", pets: "Pets", rooms: "Rooms", decor: "Décor", supplies: "Supplies" };
   const shopSelection = {};
   const shopTier = {};
 
@@ -633,7 +632,7 @@ const StudyUI = (() => {
           <div class="eyebrow">${state.owned ? "In your collection" : state.locked ? "Locked" : "Preview"}</div>
           <h2>${esc(selected.label)}</h2>
           ${selected.text ? `<p>${esc(selected.text)}</p>` : ""}
-          ${tab === "looks" ? `${variantPicker(selected.id, equipped.variant)}<p class="muted">Buying a look unlocks all three.</p>` : ""}
+          ${tab === "looks" ? `<p class="muted">Includes 3 characters to choose from.</p>${variantPicker(selected.id, equipped.variant)}` : ""}
           ${selected.action ? `<p class="muted">In your room: ${esc(selected.action.toLowerCase())}.</p>` : ""}
           ${tab === "rooms" ? tierLadder(selected) : ""}
           <button id="shop-action" ${state.enabled ? "" : "disabled"}>${state.price && state.enabled ? coin(18) + " " : ""}${esc(state.action)}</button>
@@ -684,7 +683,10 @@ const StudyUI = (() => {
     app.querySelectorAll("[data-pick]").forEach(button => {
       button.onclick = () => {
         shopSelection[tab] = button.dataset.pick;
-        shop(tab).then(() => app.querySelector(`[data-pick="${button.dataset.pick}"]`)?.focus());
+        shop(tab).then(() => {
+          app.querySelector(`[data-pick="${button.dataset.pick}"]`)?.focus({ preventScroll: true });
+          app.querySelector(".shop-preview")?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        });
       };
     });
     app.querySelector("#shop-action").onclick = async event => {

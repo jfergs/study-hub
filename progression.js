@@ -50,20 +50,22 @@ const Progression = (() => {
     daily: { credits: 5, xp: 20 }, quest: { credits: 15, xp: 40 }, chapter: { credits: 20, xp: 60 },
     boss: { credits: 60, xp: 150 }, pass: .8 };
   const defaults = { look: "light-academia", pet: "no-pet", room: "room-cottagecore" };
-  // Every look comes in three presentations. Buying a look unlocks all three.
-  const variants = { f: "Female", m: "Male", nb: "Non-binary" };
+  // Every look includes three characters to choose from. Buying a look unlocks all three.
+  const variants = ["1", "2", "3"];
+  const legacyVariants = { f: "1", m: "2", nb: "3" };
+  const variantOf = value => legacyVariants[value] || (variants.includes(value) ? value : "1");
   const fresh = () => ({ version: 3, modules: {}, ledger: {}, owned: Object.values(defaults), equipped: defaults.look, badges: {} });
   const item = id => cosmetics.find(entry => entry.id === id);
   const design = data => {
     const saved = { ...defaults, ...data.design };
     for (const slot of Object.keys(defaults)) if (item(saved[slot])?.slot !== slot) saved[slot] = defaults[slot];
-    return { look: saved.look, variant: Object.hasOwn(variants, saved.variant) ? saved.variant : "f", pet: saved.pet, room: saved.room };
+    return { look: saved.look, variant: variantOf(saved.variant), pet: saved.pet, room: saved.room };
   };
   const emptyModule = () => ({ history: [], stats: {}, sessions: {}, active: {} });
   const concept = q => q.conceptId || q.id;
   const balance = data => Object.values(data.ledger).reduce((sum, event) => sum + event.delta, 0);
   function setVariant(data, variant) {
-    if (!Object.hasOwn(variants, variant)) return false;
+    if (!variants.includes(variant)) return false;
     data.design = { ...design(data), variant };
     return true;
   }
@@ -424,7 +426,7 @@ const Progression = (() => {
         (!record(data.powerups) || Object.entries(data.powerups).some(([id, count]) =>
           !Object.hasOwn(powerups, id) || !integer(count)))) throw new Error("This is not a valid Study Hub backup.");
     if (data.design !== undefined && (!record(data.design) || Object.entries(data.design).some(([slot, id]) => {
-      if (slot === "variant") return !Object.hasOwn(variants, id);
+      if (slot === "variant") return !variants.includes(id) && !Object.hasOwn(legacyVariants, id);
       const entry = item(id);
       return !entry || entry.slot !== slot || (slot === "look" && id !== data.equipped) ||
         ((entry.price > 0 || entry.level || entry.badge) && !data.owned.includes(id));

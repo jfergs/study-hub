@@ -41,6 +41,6 @@ Original character creator pixel art atlas, real transparent background, exactly
 
 ## Characters, pets, furniture and icons
 
-`looks/` holds all 20 styles in three presentations (`<style>-f`, `-m`, `-nb`), cut from the owner's two Gender-Inclusive Costume & Sprite Guide sheets. `pets/`, `furniture/` and `icons/` were cut from the other StudyHub design sheets supplied by the owner (the Modular RPG Asset Sprite Sheet, and the Game Design Concept Board). Backgrounds were removed and each piece was cropped and scaled; no new art was generated. Keep the file names: they are the item IDs in `progression.js`.
+`looks/` holds all 20 styles with three characters each (`<style>-1` to `-3`), cut from the owner's two character sheets. `pets/`, `furniture/` and `icons/` were cut from the other StudyHub design sheets supplied by the owner (the Modular RPG Asset Sprite Sheet, and the Game Design Concept Board). Backgrounds were removed and each piece was cropped and scaled; no new art was generated. Keep the file names: they are the item IDs in `progression.js`.
 
 `rooms/` holds the 20 room themes at three tiers (`<theme>-1` to `-3`), cut from the owner's three Spacious Playable Study Rooms sheets. `supreme-court-three-quarter.png` is the earlier generated room kept for the Subject Champion reward.
