@@ -1,6 +1,6 @@
-const CACHE = "study-hub-v21";
-const CORE = ["./", "./index.html", "./styles.css?v=21", "./enhancements.css?v=21", "./app.js?v=21",
-  "./progression.js?v=21", "./studio-art.js?v=21", "./study-ui.js?v=21", "./content/guides.js?v=21", "./manifest.webmanifest",
+const CACHE = "study-hub-v22";
+const CORE = ["./", "./index.html", "./styles.css?v=22", "./enhancements.css?v=22", "./app.js?v=22",
+  "./progression.js?v=22", "./studio-art.js?v=22", "./study-ui.js?v=22", "./content/guides.js?v=22", "./manifest.webmanifest",
   "./icons/icon.svg", "./icons/nav-room.svg", "./icons/nav-study.svg", "./icons/nav-quest.svg", "./icons/nav-shop.svg",
   "./icons/nav-stats.svg", "./fonts/jersey-15-latin-400-normal.woff2"];
 const ART = [
@@ -141,10 +141,32 @@ const ART = [
   "./art/icons/stamina-tea.png",
   "./art/icons/study-guide.png",
   "./art/icons/tomes.png",
+  "./art/furniture/cottagecore-armchair.png",
+  "./art/furniture/cottagecore-bed.png",
+  "./art/furniture/cottagecore-bookshelf.png",
+  "./art/furniture/cottagecore-chest.png",
+  "./art/furniture/cottagecore-desk.png",
+  "./art/furniture/cottagecore-fern.png",
+  "./art/furniture/cottagecore-flower-basket.png",
+  "./art/furniture/cottagecore-lamp.png",
+  "./art/furniture/cottagecore-lemon-tree.png",
+  "./art/furniture/cottagecore-rug.png",
+  "./art/furniture/cottagecore-side-table.png",
+  "./art/furniture/cottagecore-stove.png",
   "./art/furniture/lamp.png",
   "./art/furniture/planter.png",
   "./art/furniture/rug.png",
-  "./art/furniture/shelf.png"];
+  "./art/furniture/shelf.png",
+  "./art/awards/boss.png",
+  "./art/awards/campaign.png",
+  "./art/awards/century.png",
+  "./art/awards/champion.png",
+  "./art/awards/first-session.png",
+  "./art/awards/perfect.png",
+  "./art/awards/redemption.png",
+  "./art/awards/shelf.png",
+  "./art/awards/ten.png",
+  "./art/awards/unstoppable.png"];
 const urlFor = path => new URL(path, self.registration.scope).href;
 const art = new Set(ART.map(urlFor));
 const assets = new Set([...CORE.map(urlFor), ...art]);

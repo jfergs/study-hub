@@ -1,6 +1,8 @@
 /* Shared Study Hub session and progression rules. */
 const Progression = (() => {
   const look = (id, label, price, extra = {}) => ({ id, slot: "look", label, price, ...extra });
+  // Themes redrawn as empty rooms with their own movable furniture sets.
+  const shellThemes = new Set(["cottagecore"]);
   const cosmetics = [
     look("light-academia", "Light Academia", 0), look("skater", "Skater", 0),
     look("varsity", "Varsity", 0), look("farmer", "Farmer", 0),
@@ -37,7 +39,7 @@ const Progression = (() => {
       ["hacker", "Cyberpunk", 60, "Spacious Cyber Room", "Hacker’s Workshop Suite", "Megacity Penthouse Command"],
       ["solarpunk", "Solarpunk", 60, "Spacious Solarpunk Room", "Solar Laboratory & Studio", "Orbital Solarium Sanctuary"],
       ["regency", "Regency", 60, "Spacious Regency Chamber", "Regency Salon Study", "Grand Palace Royal Library"]
-    ].map(([theme, label, price, ...tiers]) => ({ id: "room-" + theme, slot: "room", theme, label, price, tiers })),
+    ].map(([theme, label, price, ...tiers]) => ({ id: "room-" + theme, slot: "room", theme, label, price, tiers, shell: shellThemes.has(theme) })),
     { id: "supreme-court", slot: "room", label: "Supreme Court", price: 0, badge: "us-civics-federalism/champion", tiers: ["Supreme Court"] }
   ];
   // Version 1 avatar pieces. Purchases are refunded once when a profile is upgraded.
@@ -83,8 +85,19 @@ const Progression = (() => {
       }
     }
   }
+  // Rooms that were redrawn no longer take the generic pieces: refund those once.
+  function refundRetiredFurniture(data, date) {
+    for (const key of Object.keys(data.ledger || {})) {
+      const match = key.match(/^furniture\/([^/]+)\/(.+)$/);
+      if (!match || furniture[match[2]]?.theme || !item(match[1])?.shell || data.ledger["refund/" + key]) continue;
+      data.ledger["refund/" + key] = { delta: -data.ledger[key].delta, xp: 0, date, rulesVersion: rules.version };
+    }
+  }
   function upgrade(data, date = new Date().toISOString()) {
-    if (data.version === 3) return data;
+    if (data.version === 3) {
+      refundRetiredFurniture(data, date);
+      return data;
+    }
     if (data.version !== 1 && data.version !== 2) throw new Error("This progress was saved by an unknown Study Hub version.");
     renameRooms(data);
     if (data.version === 1) {
@@ -100,6 +113,7 @@ const Progression = (() => {
     }
     data.owned = [...new Set([...data.owned.filter(id => item(id)), ...Object.values(defaults)])];
     data.version = 3;
+    refundRetiredFurniture(data, date);
     return data;
   }
 
@@ -111,28 +125,68 @@ const Progression = (() => {
     book: { label: "Open Book", price: 14, text: "Show relevant study notes." }
   };
   const modes = ["exam", "adaptive", "boss", "chapter", "quest"];
+  // Furniture: h is the height relative to a standing character. Floor pieces (rugs) lie flat.
+  // Generic pieces fit the older, already-furnished rooms. Redrawn rooms use their theme's own set.
+  const actions = { lamp: "Toggle lamp", plant: "Water the plant", shelf: "Open study notes" };
   const furniture = {
-    rug: { label: "Patchwork rug", price: 30, floor: true },
-    lamp: { label: "Reading lamp", price: 25, action: "Toggle lamp" },
-    planter: { label: "Monstera planter", price: 20, action: "Water the plant" },
-    shelf: { label: "Study shelf", price: 45, action: "Open study notes" }
+    rug: { label: "Patchwork rug", price: 30, floor: true, h: .5 },
+    lamp: { label: "Reading lamp", price: 25, kind: "lamp", action: actions.lamp, h: .95 },
+    planter: { label: "Monstera planter", price: 20, kind: "plant", action: actions.plant, h: .7 },
+    shelf: { label: "Study shelf", price: 45, kind: "shelf", action: actions.shelf, h: .95 }
   };
+  const themeFurniture = {
+    cottagecore: [
+      ["desk", "Study desk", 30, .95], ["bed", "Patchwork bed", 40, .85], ["armchair", "Wingback armchair", 35, .9],
+      ["bookshelf", "Bookshelf", 40, 1.35, "shelf"], ["stove", "Wood stove", 45, 1.3], ["fern", "Potted fern", 15, .75, "plant"],
+      ["rug", "Braided rug", 25, .45, "rug"], ["lamp", "Floor lamp", 20, 1.2, "lamp"], ["side-table", "Tea table", 20, .65],
+      ["flower-basket", "Wildflower basket", 15, .5], ["chest", "Storage chest", 25, .6], ["lemon-tree", "Lemon tree", 30, 1.1, "plant"]
+    ]
+  };
+  for (const [theme, pieces] of Object.entries(themeFurniture)) {
+    for (const [piece, label, price, h, kind] of pieces) {
+      furniture[`${theme}-${piece}`] = { label, price, h, theme, iso: true, ...(kind === "rug" ? { floor: true } : kind ? { kind, action: actions[kind] } : {}) };
+    }
+  }
+  const furnitureFor = room => {
+    const entry = item(room);
+    return Object.keys(furniture).filter(id => entry?.slot === "room" && (furniture[id].theme ? furniture[id].theme === entry.theme : !entry.shell));
+  };
+  // How many pieces fit in a room at each tier.
+  const capacity = { 1: 6, 2: 10, 3: 16 };
+  const placed = (data, room) => furnitureFor(room).filter(id => Object.hasOwn(data.ledger, `furniture/${room}/${id}`));
   function furnish(data, room, id, date) {
-    if (item(room)?.slot !== "room" || design(data).room !== room || !Object.hasOwn(furniture, id)) return false;
+    if (item(room)?.slot !== "room" || design(data).room !== room || !furnitureFor(room).includes(id)) return false;
     const key = `furniture/${room}/${id}`;
     if (data.ledger[key] || balance(data) < furniture[id].price) return false;
+    if (placed(data, room).length >= capacity[roomTier(data, room)]) return false;
+    // Start the new piece on the open spot farthest from everything already in the room.
+    const taken = [[.55, .55], ...roomFurniture(data, room).map(([, piece]) => [piece.s, piece.t])];
+    const free = spots.map(spot => [spot, Math.min(1, ...taken.map(([s, t]) => Math.hypot(s - spot[0], t - spot[1])))])
+      .sort((a, b) => b[1] - a[1])[0][0];
     data.ledger[key] = { delta: -furniture[id].price, xp: 0, date, rulesVersion: rules.version };
+    if (furniture[id].theme) ((data.layout ||= {})[room] ||= {})[id] = [...free];
     return true;
   }
-  // Furniture sits on the room's floor, given as (s, t): s runs from the back corner to the right corner,
-  // t from the back corner to the left corner. h is the height relative to a standing character.
-  const anchors = { rug: [.5, .5, .5], lamp: [.18, .78, .95], planter: [.8, .16, .7], shelf: [.08, .4, .95] };
-  const roomFurniture = (data, room) => Object.entries(furniture)
-    .filter(([id]) => Object.hasOwn(data.ledger, `furniture/${room}/${id}`))
-    .map(([id, entry]) => {
-      const [s, t, h] = anchors[id];
-      return [id, { ...entry, s, t, h }];
+  // Floor positions are (s, t): s runs from the back corner to the right corner, t from the back corner
+  // to the left corner. Players can move pieces; until they do, pieces use these starting spots.
+  const anchors = { rug: [.5, .5], lamp: [.18, .78], planter: [.8, .16], shelf: [.1, .4] };
+  // Starting spots, wall-side first; the middle of the floor stays clear for walking.
+  const spots = [[.15, .25], [.25, .15], [.15, .6], [.6, .15], [.15, .85], [.85, .15], [.4, .15], [.15, .4], [.85, .45], [.45, .85],
+    [.8, .8], [.3, .3], [.65, .3], [.3, .65], [.85, .7], [.7, .85]];
+  const onFloor = value => Number.isFinite(value) && value >= 0 && value <= 1;
+  function roomFurniture(data, room) {
+    return placed(data, room).map((id, index) => {
+      const saved = data.layout?.[room]?.[id];
+      const [s, t] = Array.isArray(saved) && saved.every(onFloor) ? saved : anchors[id] || spots[index % spots.length];
+      return [id, { ...furniture[id], s, t }];
     });
+  }
+  function moveFurniture(data, room, id, s, t) {
+    if (!placed(data, room).includes(id) || !onFloor(s) || !onFloor(t)) return false;
+    const clamp = v => Math.round(Math.max(.08, Math.min(.92, v)) * 1000) / 1000;
+    ((data.layout ||= {})[room] ||= {})[id] = [clamp(s), clamp(t)];
+    return true;
+  }
   // Room upgrades: tier 2 and tier 3 cost credits and need a minimum level.
   const tierRules = { 2: { price: 60, level: 3 }, 3: { price: 120, level: 7 } };
   function roomTier(data, room) {
@@ -431,12 +485,17 @@ const Progression = (() => {
       return !entry || entry.slot !== slot || (slot === "look" && id !== data.equipped) ||
         ((entry.price > 0 || entry.level || entry.badge) && !data.owned.includes(id));
     }))) throw new Error("This backup contains an invalid avatar or room.");
+    if (data.layout !== undefined && (!record(data.layout) || Object.entries(data.layout).some(([room, pieces]) =>
+      item(room)?.slot !== "room" || !record(pieces) || Object.entries(pieces).some(([id, spot]) =>
+        !Object.hasOwn(furniture, id) || !Array.isArray(spot) || spot.length !== 2 || !spot.every(onFloor))))) {
+      throw new Error("This is not a valid Study Hub backup.");
+    }
     return { version: 3, modules: data.modules, ledger: data.ledger, owned: data.owned, equipped: data.equipped,
       badges: data.badges, ...(data.design ? { design: data.design } : {}),
-      ...(data.powerups ? { powerups: data.powerups } : {}) };
+      ...(data.powerups ? { powerups: data.powerups } : {}), ...(data.layout ? { layout: data.layout } : {}) };
   }
 
   return { fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
-    furnish, roomFurniture, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
+    furnish, furnitureFor, roomFurniture, moveFurniture, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;

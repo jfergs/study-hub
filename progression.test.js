@@ -161,13 +161,32 @@ for (const look of P.cosmetics.filter(item => item.slot === "look")) for (const 
 shopper.ledger.xp = { delta: 0, xp: P.levelStart(5), date: day1 };
 assert.equal(P.buy(shopper, "witchcore", day1), true);
 
-// Furniture belongs to the equipped room.
+// Furniture belongs to the equipped room. Redrawn rooms use their theme's set; older rooms use the generic pieces.
 shopper.ledger.topup = { delta: 100, xp: 0, date: day1 };
-assert(P.furnish(shopper, "room-cottagecore", "lamp", day1));
-assert(!P.furnish(shopper, "room-cottagecore", "lamp", day1));
+assert(P.furnitureFor("room-cottagecore").every(id => id.startsWith("cottagecore-")));
+assert(P.furnitureFor("room-gamer").includes("lamp"));
+assert(!P.furnish(shopper, "room-cottagecore", "lamp", day1), "generic pieces do not fit redrawn rooms");
+assert(P.furnish(shopper, "room-cottagecore", "cottagecore-lamp", day1));
+assert(!P.furnish(shopper, "room-cottagecore", "cottagecore-lamp", day1));
 assert(!P.furnish(shopper, "room-light-academia", "planter", day1));
-assert.deepEqual(P.roomFurniture(shopper, "room-cottagecore").map(([id]) => id), ["lamp"]);
+assert.deepEqual(P.roomFurniture(shopper, "room-cottagecore").map(([id]) => id), ["cottagecore-lamp"]);
 assert.equal(P.roomFurniture(shopper, "room-light-academia").length, 0);
+for (const id of P.furnitureFor("room-cottagecore")) assert(fs.existsSync(`art/furniture/${id}.png`), "missing art for " + id);
+// Players can move furniture; positions are saved per room and kept on the floor.
+assert.equal(P.moveFurniture(shopper, "room-cottagecore", "cottagecore-lamp", .5, .95), true);
+assert.deepEqual(shopper.layout["room-cottagecore"]["cottagecore-lamp"], [.5, .92]);
+assert.equal(P.roomFurniture(shopper, "room-cottagecore")[0][1].t, .92);
+assert.equal(P.moveFurniture(shopper, "room-cottagecore", "cottagecore-bed", .5, .5), false, "only placed pieces move");
+assert.equal(P.moveFurniture(shopper, "room-cottagecore", "cottagecore-lamp", 2, .5), false);
+assert.throws(() => P.validateBackup({ ...shopper, layout: { "room-cottagecore": { "cottagecore-lamp": [5, 1] } } }));
+assert.equal(P.capacity[1] < P.capacity[2] && P.capacity[2] < P.capacity[3], true);
+// Generic pieces bought for the old cottage room are refunded once.
+const oldCottage = P.fresh();
+oldCottage.ledger.seed = { delta: 100, xp: 0, date: day1 };
+oldCottage.ledger["furniture/room-cottagecore/lamp"] = { delta: -25, xp: 0, date: day1 };
+P.upgrade(oldCottage);
+P.upgrade(oldCottage);
+assert.equal(P.balance(oldCottage), 100);
 
 // Room upgrades: tier 2 needs level 3 and 60 credits, tier 3 needs level 7 and 120 credits.
 const builder = P.fresh();

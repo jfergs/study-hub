@@ -1,4 +1,6 @@
 const StudyUI = (() => {
+  // Optional art sets. Turn one on once its files are in art/.
+  const StudyArtManifest = { awards: true };
   const roomArt = (roomId, tier) => roomId === "supreme-court" ? "art/supreme-court-three-quarter.png" :
     `art/rooms/${Progression.item(roomId)?.theme || "cottagecore"}-${tier || 1}.png`;
   const powerIcons = { fifty: "focus-brew", hint: "memory-tonic", retry: "stamina-tea", swap: "espresso-elixir", book: "open-book" };
@@ -319,10 +321,20 @@ const StudyUI = (() => {
     return new Map(keys.map(key => [key, image(spritePath(key), redraw)]));
   }
 
+  // Earned badges show up on the room's award shelf. Each badge ID ends in the award's art name.
+  const awardKinds = ["first-session", "ten", "unstoppable", "century", "redemption", "campaign", "boss", "perfect", "champion"];
+  const awardsEarned = () => [...new Set(Object.keys(current.badges).map(id => id.split("/").pop()))]
+    .filter(kind => awardKinds.includes(kind)).map(kind => [kind, awardKinds.indexOf(kind)]);
   function paint(canvas, items, furniture, visit, redraw) {
-    const background = image(roomArt(items.room.id, visit.tier || Progression.roomTier(current, items.room.id)), redraw);
-    return StudioArt.draw(canvas, items, background, { ...visit, furniture, closeup: visit.closeup,
-      sprites: sprites(items, furniture, redraw) });
+    const tier = visit.tier || Progression.roomTier(current, items.room.id);
+    const background = image(roomArt(items.room.id, tier), redraw);
+    const awards = awardsEarned();
+    const art = sprites(items, furniture, redraw);
+    if (StudyArtManifest.awards) {
+      art.set("award/shelf", image("art/awards/shelf.png", redraw));
+      for (const [award] of awards) art.set("award/" + award, image(`art/awards/${award}.png`, redraw));
+    }
+    return StudioArt.draw(canvas, items, background, { ...visit, tier, awards, furniture, closeup: visit.closeup, sprites: art });
   }
 
   const resolve = design => ({ look: Progression.item(design.look), variant: design.variant,
@@ -396,6 +408,12 @@ const StudyUI = (() => {
         </div>
         <button id="room-interact" disabled>Interact</button>
         <button id="avatar-zoom" class="secondary" aria-pressed="${closeup}">Close-up</button>
+        ${Progression.roomFurniture(current, items.room.id).length ? `<button id="arrange" class="secondary" aria-pressed="false">Move furniture</button>` : ""}
+      </div>
+      <div id="arrange-panel" class="arrange-panel" hidden>
+        <label>Piece <select id="piece">${Progression.roomFurniture(current, items.room.id).map(([id, entry]) =>
+          `<option value="${id}">${esc(entry.label)}</option>`).join("")}</select></label>
+        <span class="muted">Drag furniture in the room, or pick a piece and use the arrows.</span>
       </div>
       <p id="room-message" class="muted" role="status">Tap the floor or use the arrows to walk around.</p>
       <h2 class="section-title">Your style</h2>
@@ -430,18 +448,37 @@ const StudyUI = (() => {
     if (!roomVisits.has(roomId)) roomVisits.set(roomId, { position: { s: .55, t: .55 }, lit: false, watered: false });
     const visit = roomVisits.get(roomId);
     const installed = Progression.roomFurniture(current, roomId);
+    const pieceSelect = app.querySelector("#piece");
     let nearby;
     let animation;
+    let editing = false;
     function drawRoom() {
       if (!scene.isConnected) return;
-      const drawn = paint(canvas, items, installed, { ...visit, closeup }, drawRoom);
+      const drawn = paint(canvas, items, installed, { ...visit, closeup, editing, selected: editing && pieceSelect?.value }, drawRoom);
       canvas.hidden = !drawn;
       scene.querySelector("#studio-fallback").hidden = drawn;
       nearby = installed.find(([, item]) => item.action && Math.hypot(item.s - visit.position.s, item.t - visit.position.t) <= .24);
-      interact.disabled = !drawn || closeup || !nearby;
+      interact.disabled = !drawn || closeup || editing || !nearby;
       interact.textContent = nearby ? nearby[1].action : "Interact";
     }
-    const frame = () => StudioArt.layout(roomId, image(roomArt(roomId, Progression.roomTier(current, roomId))));
+    const tierNow = Progression.roomTier(current, roomId);
+    const frame = () => StudioArt.layout(roomId, image(roomArt(roomId, tierNow)), tierNow, !!items.room.shell);
+    const pieceById = id => installed.find(([piece]) => piece === id)?.[1];
+    let saving = Promise.resolve();
+    function savePiece(id) {
+      const piece = pieceById(id);
+      if (!piece) return;
+      saving = saving.then(() => update(data => { Progression.moveFurniture(data, roomId, id, piece.s, piece.t); }))
+        .catch(error => { roomMessage.textContent = "Could not save the move. " + error.message; });
+    }
+    function placePiece(id, spot) {
+      const piece = pieceById(id);
+      if (!piece) return;
+      const clamped = StudioArt.clamp(spot);
+      piece.s = clamped.s;
+      piece.t = clamped.t;
+      drawRoom();
+    }
     function walk(target) {
       if (closeup) return;
       target = StudioArt.clamp(target);
@@ -468,26 +505,76 @@ const StudyUI = (() => {
     navButtons.forEach(button => {
       button.onclick = () => {
         const [dx, dy] = button.dataset.walk.split(",").map(Number);
+        if (editing) {
+          const id = pieceSelect.value;
+          const piece = pieceById(id);
+          if (!piece) return;
+          placePiece(id, StudioArt.step(frame(), piece, dx / 2, dy / 2));
+          savePiece(id);
+          return;
+        }
         walk(StudioArt.step(frame(), visit.position, dx, dy));
       };
     });
+    const toUnits = event => {
+      const bounds = canvas.getBoundingClientRect();
+      return [(event.clientX - bounds.left) / bounds.width * StudioArt.UNITS.w, (event.clientY - bounds.top) / bounds.height * StudioArt.UNITS.h];
+    };
+    let dragging = null;
+    canvas.onpointerdown = event => {
+      if (!editing) return;
+      const [x, y] = toUnits(event);
+      const id = StudioArt.hitTest(canvas, x, y);
+      if (!id) return;
+      const piece = pieceById(id);
+      const [px, py] = StudioArt.toScreen(frame(), piece);
+      dragging = { id, dx: px - x, dy: py - y };
+      pieceSelect.value = id;
+      canvas.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      drawRoom();
+    };
+    canvas.onpointermove = event => {
+      if (!dragging) return;
+      const [x, y] = toUnits(event);
+      placePiece(dragging.id, StudioArt.toFloor(frame(), x + dragging.dx, y + dragging.dy));
+    };
+    canvas.onpointerup = canvas.onpointercancel = () => {
+      if (!dragging) return;
+      savePiece(dragging.id);
+      roomMessage.textContent = `Moved the ${pieceById(dragging.id).label.toLowerCase()}.`;
+      dragging = null;
+    };
     canvas.onclick = event => {
-      if (closeup) return;
-      const bounds = event.currentTarget.getBoundingClientRect();
-      const x = (event.clientX - bounds.left) / bounds.width * StudioArt.UNITS.w;
-      const y = (event.clientY - bounds.top) / bounds.height * StudioArt.UNITS.h;
+      if (closeup || editing) return;
+      const [x, y] = toUnits(event);
       const spot = StudioArt.toFloor(frame(), x, y);
       if (StudioArt.onFloor(spot)) walk(spot);
     };
+    const arrange = app.querySelector("#arrange");
+    if (arrange) arrange.onclick = () => {
+      editing = !editing;
+      arrange.setAttribute("aria-pressed", String(editing));
+      arrange.textContent = editing ? "Done moving" : "Move furniture";
+      app.querySelector("#arrange-panel").hidden = !editing;
+      app.querySelector("#avatar-zoom").disabled = editing;
+      navButtons.forEach(button => {
+        button.setAttribute("aria-label", button.getAttribute("aria-label").replace(editing ? "Walk" : "Move piece", editing ? "Move piece" : "Walk"));
+      });
+      scene.classList.toggle("is-editing", editing);
+      roomMessage.textContent = editing ? "Drag a piece of furniture to move it." : "Furniture saved. Tap the floor to walk around.";
+      drawRoom();
+    };
+    if (pieceSelect) pieceSelect.onchange = drawRoom;
     interact.onclick = () => {
       if (!nearby) return;
-      const [id] = nearby;
-      if (id === "lamp") {
+      const [, piece] = nearby;
+      if (piece.kind === "lamp") {
         visit.lit = !visit.lit;
-        roomMessage.textContent = visit.lit ? "Reading lamp on. Cozy." : "Reading lamp off.";
-      } else if (id === "planter") {
+        roomMessage.textContent = visit.lit ? "Lamp on. Cozy." : "Lamp off.";
+      } else if (piece.kind === "plant") {
         visit.watered = true;
-        roomMessage.textContent = "You watered the monstera.";
+        roomMessage.textContent = `You watered the ${piece.label.toLowerCase()}.`;
       } else {
         roomMessage.textContent = "The shelf holds your ";
         const notes = document.createElement("a");
@@ -538,7 +625,8 @@ const StudyUI = (() => {
 
   function shopEntries(tab) {
     if (tab === "supplies") return Object.entries(Progression.powerups).map(([id, item]) => ({ id, ...item, kind: "power" }));
-    if (tab === "decor") return Object.entries(Progression.furniture).map(([id, item]) => ({ id, ...item, kind: "furniture" }));
+    if (tab === "decor") return Progression.furnitureFor(Progression.design(current).room)
+      .map(id => ({ id, ...Progression.furniture[id], use: Progression.furniture[id].kind, kind: "furniture" }));
     const slot = { looks: "look", pets: "pet", rooms: "room" }[tab];
     return Progression.cosmetics.filter(item => item.slot === slot && item.id !== "no-pet").map(item => ({ ...item, kind: "cosmetic" }));
   }
@@ -555,7 +643,12 @@ const StudyUI = (() => {
     if (entry.kind === "furniture") {
       const room = equipped.room;
       const installed = Object.hasOwn(current.ledger, `furniture/${room}/${entry.id}`);
+      const used = Progression.roomFurniture(current, room).length;
+      const tier = Progression.roomTier(current, room);
+      const full = used >= Progression.capacity[tier];
       return installed ? { note: "Installed", action: "Installed", enabled: false, owned: true } :
+        full ? { note: `${entry.price}`, price: entry.price, enabled: false,
+          action: tier < 3 ? "Room is full · upgrade for more space" : "Room is full" } :
         { note: `${entry.price}`, price: entry.price, action: credits >= entry.price ? `Install · ${entry.price}` : `Need ${entry.price - credits} more`,
           enabled: credits >= entry.price };
     }
@@ -624,7 +717,8 @@ const StudyUI = (() => {
     app.innerHTML = `<section class="shop-head"><h1>Shop</h1><span class="credit-chip big">${coin(22)} ${credits}</span></section>
       <nav class="tabs" aria-label="Shop sections">${Object.entries(shopTabs).map(([key, label]) =>
         `<a href="#shop/${key}" ${key === tab ? 'aria-current="page"' : ""}>${label}</a>`).join("")}</nav>
-      ${tab === "decor" ? `<p class="muted">Furniture goes in your equipped room: <strong>${esc(Progression.item(equipped.room).label)}</strong>.</p>` : ""}
+      ${tab === "decor" ? `<p class="muted">Furniture goes in your equipped room: <strong>${esc(Progression.item(equipped.room).label)}</strong>.
+        ${Progression.roomFurniture(current, equipped.room).length} of ${Progression.capacity[Progression.roomTier(current, equipped.room)]} spots used. Bigger tiers hold more.</p>` : ""}
       <section class="shop-preview">
         ${scenic ? `<div class="studio-scene small"><canvas width="720" height="600" aria-hidden="true"></canvas></div>` :
           `<div class="supply-art"><img src="${entryImage(selected)}" alt=""></div>`}

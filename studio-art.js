@@ -8,9 +8,16 @@ const StudioArt = (() => {
   const flatRooms = new Set(["supreme-court"]);
   // Floor corners as fractions of a diorama image (back, right, left).
   const diorama = { back: [.5, .44], right: [.96, .645], left: [.04, .645] };
+  // Redrawn empty rooms (Gemini shells) share one floor outline at every tier.
+  const shellFloor = { back: [.5, .505], right: [.955, .73], left: [.045, .73] };
+  // Award shelf cubbies as fractions of the shelf sprite: the bottom-center spot where each award stands.
+  const shelfSlots = [[.32, .5], [.58, .41], [.85, .33], [.37, .69], [.76, .58], [.31, .9], [.58, .83], [.85, .75], [.58, .2]];
   const limits = { min: .12, max: .9 };
 
-  function layout(roomId, image) {
+  // Bigger rooms (higher tiers) show more floor, so people and furniture look smaller in them.
+  const tierScale = { 1: .3, 2: .26, 3: .22 };
+  const hits = new WeakMap();
+  function layout(roomId, image, tier = 1, shell = false) {
     const w = ready(image) ? image.naturalWidth : 300;
     const h = ready(image) ? image.naturalHeight : 260;
     if (flatRooms.has(roomId)) {
@@ -21,10 +28,12 @@ const StudioArt = (() => {
     const scale = Math.min((UNITS.w - 4) / w, (UNITS.h - 2) / h);
     const box = { x: (UNITS.w - w * scale) / 2, y: (UNITS.h - h * scale) / 2, w: w * scale, h: h * scale };
     const at = ([fx, fy]) => [box.x + fx * box.w, box.y + fy * box.h];
-    const back = at(diorama.back);
-    const right = at(diorama.right);
-    const left = at(diorama.left);
-    return { flat: false, box, o: back, a: [right[0] - back[0], right[1] - back[1]], b: [left[0] - back[0], left[1] - back[1]], figure: box.h * .27 };
+    const floor = shell ? shellFloor : diorama;
+    const back = at(floor.back);
+    const right = at(floor.right);
+    const left = at(floor.left);
+    return { flat: false, shell, box, o: back, a: [right[0] - back[0], right[1] - back[1]], b: [left[0] - back[0], left[1] - back[1]],
+      figure: box.h * (tierScale[tier] || tierScale[1]) };
   }
   const toScreen = (frame, { s, t }) => [frame.o[0] + s * frame.a[0] + t * frame.b[0], frame.o[1] + s * frame.a[1] + t * frame.b[1]];
   function toFloor(frame, x, y) {
@@ -52,7 +61,7 @@ const StudioArt = (() => {
     const sprites = visit.sprites || new Map();
     const lookImage = sprites.get("look/" + items.look.id + "-" + (items.variant || "1"));
     if (!ready(lookImage)) return false;
-    const frame = layout(items.room.id, background);
+    const frame = layout(items.room.id, background, visit.tier, !!items.room.shell);
     const position = clamp(visit.position || { s: .55, t: .55 });
     const [px, py] = toScreen(frame, position);
 
@@ -87,13 +96,49 @@ const StudioArt = (() => {
       ctx.restore();
     };
 
+    // Award shelf on the left wall of redrawn rooms. Earned awards stand in their own cubbies.
+    const shelf = sprites.get("award/shelf");
+    if (frame.shell && ready(shelf)) {
+      const [wx, wy] = toScreen(frame, { s: 0, t: .5 });
+      const sh = frame.box.h * .2;
+      const sw = sh * shelf.naturalWidth / shelf.naturalHeight;
+      const sx = wx - sw * .55;
+      const sy = wy - frame.box.h * .1 - sh;
+      ctx.drawImage(shelf, sx, sy, sw, sh);
+      for (const [award, slot] of visit.awards || []) {
+        const icon = sprites.get("award/" + award);
+        if (!ready(icon) || !shelfSlots[slot]) continue;
+        const ih = sh * (slot === 8 ? .17 : .15);
+        const iw = ih * icon.naturalWidth / icon.naturalHeight;
+        const [fx, fy] = shelfSlots[slot];
+        ctx.drawImage(icon, sx + fx * sw - iw / 2, sy + fy * sh - ih, iw, ih);
+      }
+    }
+
     const scenery = [];
+    const boxes = [];
     for (const [id, item] of visit.furniture || []) {
       const image = sprites.get("furniture/" + id);
       const spot = { s: item.s, t: item.t };
       const [fx, fy] = toScreen(frame, spot);
+      if (item.floor && item.iso) {
+        const h = figureHeight(frame, spot) * item.h;
+        const w = ready(image) ? h * image.naturalWidth / image.naturalHeight : h * 1.7;
+        boxes.push({ id, x: fx - w / 2, y: fy - h / 2, w, h, floor: true });
+        if (ready(image)) ctx.drawImage(image, fx - w / 2, fy - h / 2, w, h);
+        if (visit.editing) {
+          ctx.save();
+          ctx.strokeStyle = visit.selected === id ? "#ffd68a" : "rgba(255, 255, 255, .7)";
+          ctx.lineWidth = visit.selected === id ? .8 : .4;
+          ctx.setLineDash([1.2, .8]);
+          ctx.strokeRect(fx - w / 2 - .6, fy - h / 2 - .6, w + 1.2, h + 1.2);
+          ctx.restore();
+        }
+        continue;
+      }
       if (item.floor) {
         // Map the rug onto the floor plane so it lies flat at the room's angle.
+        boxes.push({ id, x: fx - frame.figure * .6, y: fy - frame.figure * .25, w: frame.figure * 1.2, h: frame.figure * .5, floor: true });
         if (ready(image)) {
           const k = .34;
           ctx.save();
@@ -105,8 +150,10 @@ const StudioArt = (() => {
         continue;
       }
       const h = figureHeight(frame, spot) * item.h;
+      const ratio = ready(image) ? image.naturalWidth / image.naturalHeight : .6;
+      boxes.push({ id, x: fx - h * ratio / 2, y: fy - h, w: h * ratio, h });
       scenery.push({ y: fy, paint: () => {
-        if (id === "lamp" && visit.lit) {
+        if (item.kind === "lamp" && visit.lit) {
           const glow = ctx.createRadialGradient(fx, fy - h * .85, 1, fx, fy - h * .85, h);
           glow.addColorStop(0, "rgba(255, 214, 140, .45)");
           glow.addColorStop(1, "rgba(255, 214, 140, 0)");
@@ -115,7 +162,15 @@ const StudioArt = (() => {
         }
         shadow(fx, fy, h * .45);
         sprite(image, fx, fy, h);
-        if (id === "planter" && visit.watered) {
+        if (visit.editing) {
+          ctx.save();
+          ctx.strokeStyle = visit.selected === id ? "#ffd68a" : "rgba(255, 255, 255, .7)";
+          ctx.lineWidth = visit.selected === id ? .8 : .4;
+          ctx.setLineDash([1.2, .8]);
+          ctx.strokeRect(fx - h * ratio / 2 - .6, fy - h - .6, h * ratio + 1.2, h + 1.2);
+          ctx.restore();
+        }
+        if (item.kind === "plant" && visit.watered) {
           ctx.fillStyle = "#bfe7f2";
           for (const [dx, dy] of [[-.25, -.35], [.15, -.55], [.3, -.2]]) ctx.fillRect(fx + dx * h, fy + dy * h, .7, 1.2);
         }
@@ -141,7 +196,14 @@ const StudioArt = (() => {
       } });
     }
     scenery.sort((a, b) => a.y - b.y).forEach(entry => entry.paint());
+    // Remember where furniture was drawn so taps can pick it up (front-most first, rugs last).
+    hits.set(canvas, { boxes: boxes.sort((a, b) => Number(a.floor || 0) - Number(b.floor || 0) || (b.y + b.h) - (a.y + a.h)), closeup: !!visit.closeup });
     return true;
+  }
+  function hitTest(canvas, x, y) {
+    const record = hits.get(canvas);
+    if (!record || record.closeup) return null;
+    return record.boxes.find(box => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)?.id || null;
   }
 
   // Head-and-shoulders crop of a look for portraits.
@@ -158,5 +220,5 @@ const StudioArt = (() => {
     return true;
   }
 
-  return { draw, portrait, layout, toScreen, toFloor, step, clamp, onFloor, figureHeight, UNITS };
+  return { draw, portrait, layout, hitTest, toScreen, toFloor, step, clamp, onFloor, figureHeight, UNITS };
 })();
