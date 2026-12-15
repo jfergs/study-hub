@@ -524,6 +524,7 @@ assert(P.player(tester).level >= 20);
 assert(P.balance(tester) >= 1000000);
 assert(P.buy(tester, "room-regency", day1) && P.buy(tester, "supreme-court", day1), "even badge rooms are available");
 assert(P.upgradeRoom(tester, "room-regency", day1) && P.upgradeRoom(tester, "room-regency", day1));
-assert.equal(P.roomFurniture(tester, "room-regency").length, 0, "rooms without redrawn art have no starter kit");
+assert.equal(P.roomFurniture(tester, "room-regency").length, 4, "every redrawn room comes with its starter kit");
+assert.equal(P.roomFurniture(tester, "supreme-court").length, 0, "the Supreme Court has no furniture");
 assert.equal(P.testCodeHash.length, 64);
 console.log("Test mode checks passed.");
