@@ -323,7 +323,13 @@ const StudioArt = (() => {
         const h = figureHeight(frame, spot) * item.h;
         const w = ready(image) ? h * image.naturalWidth / image.naturalHeight : h * 1.7;
         boxes.push({ id, x: fx - w / 2, y: fy - h / 2, w, h, floor: true });
-        if (ready(image)) ctx.drawImage(image, fx - w / 2, fy - h / 2, w, h);
+        if (ready(image)) {
+          ctx.save();
+          ctx.translate(fx, fy);
+          if (item.flip) ctx.scale(-1, 1);
+          ctx.drawImage(image, -w / 2, -h / 2, w, h);
+          ctx.restore();
+        }
         if (visit.editing) {
           ctx.save();
           ctx.strokeStyle = visit.selected === id ? "#ffd68a" : "rgba(255, 255, 255, .7)";
@@ -359,7 +365,7 @@ const StudioArt = (() => {
           ctx.fillRect(fx - h, fy - h * 1.9, h * 2, h * 2);
         }
         shadow(fx, fy, h * .45);
-        sprite(image, fx, fy, h);
+        sprite(image, fx, fy, h, !!item.flip);
         if (visit.editing) {
           ctx.save();
           ctx.strokeStyle = visit.selected === id ? "#ffd68a" : "rgba(255, 255, 255, .7)";

@@ -331,7 +331,9 @@ const StudyUI = (() => {
     const awards = visit.shareAwards ? visit.shareAwards.map(kind => [kind, awardKinds.indexOf(kind)]) : awardsEarned();
     const art = sprites(items, furniture, redraw);
     if (StudyArtManifest.awards) {
-      art.set("award/shelf", image("art/awards/shelf.png", redraw));
+      // Each room theme has its own shelf finish; the cottage keeps the original oak.
+      const theme = items.room.theme;
+      art.set("award/shelf", image(theme && theme !== "cottagecore" ? `art/awards/shelf-${theme}.png` : "art/awards/shelf.png", redraw));
       for (const [award] of awards) art.set("award/" + award, image(`art/awards/${award}.png`, redraw));
     }
     return StudioArt.draw(canvas, items, background, { ...visit, tier, awards, furniture, closeup: visit.closeup, sprites: art });
@@ -413,7 +415,8 @@ const StudyUI = (() => {
       <div id="arrange-panel" class="arrange-panel" hidden>
         <label>Piece <select id="piece">${Progression.roomFurniture(current, items.room.id).map(([id, entry]) =>
           `<option value="${id}">${esc(entry.label)}</option>`).join("")}</select></label>
-        <span class="muted">Drag furniture in the room, or pick a piece and use the arrows.</span>
+        <button id="flip-piece" type="button" class="secondary">Flip</button>
+        <span class="muted">Drag furniture in the room, tap a tile, or use the arrows. Pieces turn to face out from the nearest wall.</span>
       </div>
       <p id="room-message" class="muted" role="status">Your character wanders on their own. Tap the floor or use the arrows to take over.</p>
       <section class="share-card">
@@ -479,7 +482,8 @@ const StudyUI = (() => {
     function drawRoom() {
       if (!scene.isConnected) return;
       // While dragging, draw the piece on the tile under the finger.
-      const shown = pending ? installed.map(([id, piece]) => id === pending.id ? [id, { ...piece, s: pending.s, t: pending.t }] : [id, piece]) : installed;
+      const shown = pending ? installed.map(([id, piece]) => id === pending.id
+        ? [id, { ...piece, s: pending.s, t: pending.t, flip: Progression.flippedAt(id, pending.s, pending.t, piece.manual) }] : [id, piece]) : installed;
       const drawn = paint(canvas, items, shown, { ...visit, closeup, editing, selected: editing && pieceSelect?.value,
         grid: editing && Progression.gridFor(current, roomId), ghost: editing && ghost() }, drawRoom);
       canvas.hidden = !drawn;
@@ -515,7 +519,7 @@ const StudyUI = (() => {
         roomMessage.textContent = `That spot is taken. Try another tile for the ${piece.label.toLowerCase()}.`;
         return false;
       }
-      Object.assign(piece, { s: target.s, t: target.t, cell: target.cell });
+      Object.assign(piece, { s: target.s, t: target.t, cell: target.cell, flip: Progression.flippedAt(id, target.s, target.t, piece.manual) });
       // Update the in-memory copy now so the next move sees the new position before the save finishes.
       ((current.layout ||= {})[roomId] ||= {})[id] = [Math.round(target.s * 1000) / 1000, Math.round(target.t * 1000) / 1000];
       saving = saving.then(() => update(data => { Progression.moveFurniture(data, roomId, id, target.s, target.t); }))
@@ -611,6 +615,24 @@ const StudyUI = (() => {
       drawRoom();
     };
     if (pieceSelect) pieceSelect.onchange = drawRoom;
+    const flipButton = app.querySelector("#flip-piece");
+    if (flipButton) flipButton.onclick = () => {
+      const id = pieceSelect.value;
+      const piece = pieceById(id);
+      if (!piece) return;
+      piece.manual = !piece.manual;
+      piece.flip = !piece.flip;
+      const spot = [Math.round(piece.s * 1000) / 1000, Math.round(piece.t * 1000) / 1000];
+      ((current.layout ||= {})[roomId] ||= {})[id] = piece.manual ? [...spot, 1] : spot;
+      const want = piece.manual;
+      saving = saving.then(() => update(data => {
+        const saved = Progression.roomFurniture(data, roomId).find(([entry]) => entry === id)?.[1];
+        if (saved && saved.manual !== want) Progression.flipFurniture(data, roomId, id);
+      }))
+        .catch(error => { roomMessage.textContent = "Could not save the change. " + error.message; });
+      roomMessage.textContent = `Flipped the ${piece.label.toLowerCase()}.`;
+      drawRoom();
+    };
     interact.onclick = () => { if (nearby) life.use(nearby[0]); };
     app.querySelector("#avatar-zoom").onclick = event => {
       closeup = !closeup;

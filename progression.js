@@ -188,7 +188,7 @@ const Progression = (() => {
     const result = [];
     placed(data, room).forEach((id, index) => {
       const saved = data.layout?.[room]?.[id];
-      const [s, t] = Array.isArray(saved) && saved.every(onFloor) ? saved : anchors[id] || spots[index % spots.length];
+      const [s, t] = validSpot(saved) ? saved : anchors[id] || spots[index % spots.length];
       const size = footprint(id);
       const floor = !!furniture[id].floor;
       const clash = cell => result.some(other => other.floor === floor && overlaps(cell, other.cell));
@@ -250,19 +250,49 @@ const Progression = (() => {
   const spots = [[.15, .25], [.25, .15], [.15, .6], [.6, .15], [.15, .85], [.85, .15], [.4, .15], [.15, .4], [.85, .45], [.45, .85],
     [.8, .8], [.3, .3], [.65, .3], [.3, .65], [.85, .7], [.7, .85]];
   const onFloor = value => Number.isFinite(value) && value >= 0 && value <= 1;
+  // A saved spot is [s, t] or [s, t, 1], where 1 means the player flipped the piece.
+  const validSpot = spot => Array.isArray(spot) && (spot.length === 2 || (spot.length === 3 && (spot[2] === 0 || spot[2] === 1))) &&
+    onFloor(spot[0]) && onFloor(spot[1]);
+  // Which way each sprite was drawn. Beds and desks have their back to the left wall (they face right);
+  // most other pieces face left with their back to the right wall. Round things look the same either way.
+  const facesRight = /bed|\bcot\b|desk|drafting|press|workbench|pottery/;
+  const facesAny = /lamp|candelabra|fern|plant|tree|palm|monstera|mandrake|rose|cactus|bonsai|fig|globe|crystal|bust|sculpture|books|crates|hay|basket|teddy|broom/;
+  function facing(id) {
+    const piece = furniture[id];
+    if (!piece?.theme || piece.floor) return "any";
+    const text = `${id.slice(piece.theme.length + 1)} ${piece.label.toLowerCase()}`;
+    return facesRight.test(text) ? "R" : facesAny.test(text) ? "any" : "L";
+  }
+  // Pieces turn to face out of the room from the nearer back wall; the player can flip them either way.
+  function flipped(id, s, t, manual) {
+    const native = facing(id);
+    const auto = native !== "any" && native !== (s < t ? "R" : "L");
+    return auto !== !!manual;
+  }
   function roomFurniture(data, room) {
     const { n, pieces } = placements(data, room);
     return pieces.map(({ id, cell }) => {
       const [s, t] = center(n, cell);
-      return [id, { ...furniture[id], s, t, cell, grid: n }];
+      const manual = data.layout?.[room]?.[id]?.[2] === 1;
+      return [id, { ...furniture[id], s, t, cell, grid: n, flip: flipped(id, s, t, manual), manual }];
     });
+  }
+  // Turns a piece to face the other way (and back again).
+  function flipFurniture(data, room, id) {
+    const entry = roomFurniture(data, room).find(([piece]) => piece === id);
+    if (!entry) return false;
+    const [, piece] = entry;
+    const spot = [Math.round(piece.s * 1000) / 1000, Math.round(piece.t * 1000) / 1000];
+    ((data.layout ||= {})[room] ||= {})[id] = piece.manual ? spot : [...spot, 1];
+    return true;
   }
   // Moves a piece to the tiles nearest (s, t). Returns false when another piece is in the way.
   function moveFurniture(data, room, id, s, t) {
     if (!placed(data, room).includes(id) || !onFloor(s) || !onFloor(t)) return false;
     const spot = freeCell(data, room, id, s, t);
     if (!spot.ok) return false;
-    ((data.layout ||= {})[room] ||= {})[id] = center(spot.n, spot.cell).map(v => Math.round(v * 1000) / 1000);
+    const manual = data.layout?.[room]?.[id]?.[2] === 1;
+    ((data.layout ||= {})[room] ||= {})[id] = [...center(spot.n, spot.cell).map(v => Math.round(v * 1000) / 1000), ...(manual ? [1] : [])];
     return true;
   }
   // Room sharing. A share holds only what is needed to rebuild the room on another device: no names,
@@ -272,7 +302,7 @@ const Progression = (() => {
     const chosen = design(data);
     const room = chosen.room;
     return { v: 1, l: chosen.look, c: chosen.variant, p: chosen.pet, r: room, t: roomTier(data, room),
-      f: roomFurniture(data, room).map(([id, piece]) => [id, Math.round(piece.s * 100), Math.round(piece.t * 100)]),
+      f: roomFurniture(data, room).map(([id, piece]) => [id, Math.round(piece.s * 100), Math.round(piece.t * 100), ...(piece.manual ? [1] : [])]),
       a: [...new Set(Object.keys(data.badges).map(id => id.split("/").pop()))].filter(kind => awardKinds.includes(kind)),
       lv: player(data).level };
   }
@@ -287,14 +317,14 @@ const Progression = (() => {
     if (!Array.isArray(share.f) || share.f.length > capacity[tier]) bad();
     const seen = new Set();
     const pieces = share.f.map(entry => {
-      if (!Array.isArray(entry) || entry.length !== 3 || !allowed.includes(entry[0]) || seen.has(entry[0])) bad();
-      const [id, s, t] = entry;
+      if (!Array.isArray(entry) || (entry.length !== 3 && !(entry.length === 4 && entry[3] === 1)) || !allowed.includes(entry[0]) || seen.has(entry[0])) bad();
+      const [id, s, t, manual] = entry;
       if (![s, t].every(v => Number.isInteger(v) && v >= 0 && v <= 100)) bad();
       seen.add(id);
       const n = gridSize[tier] || gridSize[1];
       const cell = cellAt(n, footprint(id), s / 100, t / 100);
       const [cs, ct] = center(n, cell);
-      return [id, { ...furniture[id], s: cs, t: ct, cell, grid: n }];
+      return [id, { ...furniture[id], s: cs, t: ct, cell, grid: n, flip: flipped(id, cs, ct, manual === 1) }];
     });
     if (!Array.isArray(share.a) || share.a.some(kind => !awardKinds.includes(kind)) || new Set(share.a).size !== share.a.length) bad();
     if (!Number.isInteger(share.lv) || share.lv < 1 || share.lv > 999) bad();
@@ -624,7 +654,7 @@ const Progression = (() => {
     }))) throw new Error("This backup contains an invalid avatar or room.");
     if (data.layout !== undefined && (!record(data.layout) || Object.entries(data.layout).some(([room, pieces]) =>
       item(room)?.slot !== "room" || !record(pieces) || Object.entries(pieces).some(([id, spot]) =>
-        !Object.hasOwn(furniture, id) || !Array.isArray(spot) || spot.length !== 2 || !spot.every(onFloor))))) {
+        !Object.hasOwn(furniture, id) || !validSpot(spot))))) {
       throw new Error("This is not a valid Study Hub backup.");
     }
     if (data.world !== undefined && (!record(data.world) || Object.entries(data.world).some(([kind, book]) =>
@@ -639,6 +669,6 @@ const Progression = (() => {
   }
 
   return { worldOpen, worldMark, collectReward, shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
-    furnish, furnitureFor, roomFurniture, moveFurniture, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
+    furnish, furnitureFor, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;

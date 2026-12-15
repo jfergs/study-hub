@@ -204,6 +204,36 @@ decorator.layout["room-cottagecore"] = Object.fromEntries(P.furnitureFor("room-c
 const untangled = covered(P.roomFurniture(decorator, "room-cottagecore"));
 assert.equal(new Set(untangled).size, untangled.length);
 assert.equal(P.gridFor(decorator, "room-cottagecore"), 6);
+// Pieces face out of the room from the nearer wall: a bed (drawn for the left wall) flips when it
+// stands by the right wall, an armchair (drawn for the right wall) flips by the left wall.
+const facingRoom = P.fresh();
+facingRoom.ledger.seed = { delta: 1000, xp: 0, date: day1 };
+P.furnish(facingRoom, "room-cottagecore", "cottagecore-bed", day1);
+P.furnish(facingRoom, "room-cottagecore", "cottagecore-armchair", day1);
+P.furnish(facingRoom, "room-cottagecore", "cottagecore-fern", day1);
+const pieceIn = id => P.roomFurniture(facingRoom, "room-cottagecore").find(([piece]) => piece === id)[1];
+assert.equal(P.facing("cottagecore-bed"), "R");
+assert.equal(P.facing("cottagecore-armchair"), "L");
+assert.equal(P.facing("cottagecore-fern"), "any");
+assert(P.moveFurniture(facingRoom, "room-cottagecore", "cottagecore-bed", .2, .7));
+assert.equal(pieceIn("cottagecore-bed").flip, false, "bed by the left wall keeps its drawing");
+assert(P.moveFurniture(facingRoom, "room-cottagecore", "cottagecore-bed", .7, .2));
+assert.equal(pieceIn("cottagecore-bed").flip, true, "bed by the right wall is mirrored");
+assert(P.moveFurniture(facingRoom, "room-cottagecore", "cottagecore-armchair", .1, .9));
+assert.equal(pieceIn("cottagecore-armchair").flip, true);
+assert(P.moveFurniture(facingRoom, "room-cottagecore", "cottagecore-fern", .9, .9));
+assert.equal(pieceIn("cottagecore-fern").flip, false, "plants never turn on their own");
+// The player can flip any piece; the choice survives moves, backups and room sharing.
+assert(P.flipFurniture(facingRoom, "room-cottagecore", "cottagecore-bed"));
+assert.equal(pieceIn("cottagecore-bed").flip, false);
+assert(P.moveFurniture(facingRoom, "room-cottagecore", "cottagecore-bed", .7, .3));
+assert.equal(pieceIn("cottagecore-bed").manual, true);
+assert.equal(P.validateBackup(JSON.parse(JSON.stringify(facingRoom))).layout["room-cottagecore"]["cottagecore-bed"][2], 1);
+assert.throws(() => P.validateBackup({ ...facingRoom, layout: { "room-cottagecore": { "cottagecore-bed": [.5, .5, 7] } } }));
+const sharedFlip = P.readShare(JSON.parse(JSON.stringify(P.shareRoom(facingRoom))));
+assert.equal(sharedFlip.pieces.find(([id]) => id === "cottagecore-bed")[1].flip, false, "visitors see the player's choice");
+assert(P.flipFurniture(facingRoom, "room-cottagecore", "cottagecore-bed"));
+assert.equal(pieceIn("cottagecore-bed").manual, false, "flipping twice goes back to automatic");
 // Generic pieces bought for the old cottage room are refunded once.
 const oldCottage = P.fresh();
 oldCottage.ledger.seed = { delta: 100, xp: 0, date: day1 };
@@ -348,4 +378,9 @@ console.log("Progression checks passed: levels, rewards, bonuses, shop, furnitur
 for (const [id, piece] of Object.entries(P.furniture).filter(([, piece]) => piece.theme)) {
   assert(fs.existsSync(`art/furniture/${id}.png`), "missing furniture art " + id);
   if (!piece.floor) assert(RoomLife.activityFor(id, piece), "no activity for " + id);
+}
+
+// Every themed room has a matching award shelf.
+for (const room of P.cosmetics.filter(entry => entry.slot === "room" && entry.theme && entry.theme !== "cottagecore")) {
+  assert(fs.existsSync(`art/awards/shelf-${room.theme}.png`), "missing shelf for " + room.theme);
 }
