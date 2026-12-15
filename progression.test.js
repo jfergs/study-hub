@@ -217,8 +217,9 @@ const moved = P.validateBackup(JSON.parse(JSON.stringify(v2)));
 assert.equal(moved.version, 3);
 assert.deepEqual(P.design(moved), { look: "hacker", variant: "2", pet: "no-pet", room: "room-light-academia" });
 assert(moved.owned.includes("room-cottagecore") && moved.owned.includes("room-light-academia"));
-assert.deepEqual(P.roomFurniture(moved, "room-light-academia").map(([id]) => id), ["lamp"]);
-assert.equal(P.balance(moved), 125);
+// Light Academia now has its own furniture set, so the generic lamp bought for it is refunded.
+assert.deepEqual(P.roomFurniture(moved, "room-light-academia").map(([id]) => id), []);
+assert.equal(P.balance(moved), 150);
 
 // Power-ups.
 assert.equal(P.purchasePower(shopper, "book", day1), true);
@@ -318,3 +319,9 @@ assert.equal(RoomLife.activityFor("cottagecore-bed", P.furniture["cottagecore-be
 assert.equal(RoomLife.activityFor("cottagecore-rug", P.furniture["cottagecore-rug"]), null);
 assert.equal(RoomLife.activityFor("lamp", P.furniture.lamp).button, "Toggle lamp");
 console.log("Progression checks passed: levels, rewards, bonuses, shop, furniture, v1 upgrade, and backup validation.");
+
+// Every themed piece has art, and every piece except rugs gives the character something to do.
+for (const [id, piece] of Object.entries(P.furniture).filter(([, piece]) => piece.theme)) {
+  assert(fs.existsSync(`art/furniture/${id}.png`), "missing furniture art " + id);
+  if (!piece.floor) assert(RoomLife.activityFor(id, piece), "no activity for " + id);
+}
