@@ -1,6 +1,6 @@
-const CACHE = "study-hub-v30";
-const CORE = ["./", "./index.html", "./styles.css?v=30", "./enhancements.css?v=30", "./app.js?v=30",
-  "./progression.js?v=30", "./studio-art.js?v=30", "./room-life.js?v=30", "./study-ui.js?v=30", "./content/guides.js?v=30", "./content/world.js?v=30", "./manifest.webmanifest",
+const CACHE = "study-hub-v31";
+const CORE = ["./", "./index.html", "./styles.css?v=31", "./enhancements.css?v=31", "./app.js?v=31",
+  "./progression.js?v=31", "./studio-art.js?v=31", "./room-life.js?v=31", "./study-ui.js?v=31", "./content/guides.js?v=31", "./content/world.js?v=31", "./manifest.webmanifest",
   "./icons/icon.svg", "./icons/nav-room.svg", "./icons/nav-study.svg", "./icons/nav-quest.svg", "./icons/nav-shop.svg",
   "./icons/nav-stats.svg", "./icons/nav-town.svg", "./fonts/jersey-15-latin-400-normal.woff2"];
 const ART = [

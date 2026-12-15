@@ -333,6 +333,7 @@ const StudioArt = (() => {
 
     const scenery = [];
     const boxes = [];
+    const placedAt = {};
     for (const [id, item] of visit.furniture || []) {
       const image = sprites.get("furniture/" + id);
       const spot = { s: item.s, t: item.t };
@@ -371,30 +372,44 @@ const StudioArt = (() => {
         }
         continue;
       }
-      const h = figureHeight(frame, spot) * item.h;
       const ratio = ready(image) ? image.naturalWidth / image.naturalHeight : .6;
-      boxes.push({ id, x: fx - h * ratio / 2, y: fy - h, w: h * ratio, h });
-      scenery.push({ y: fy, paint: () => {
+      let h = figureHeight(frame, spot) * item.h;
+      // Stand the piece on its tiles: the lowest point of an isometric drawing is the front corner of
+      // its base, so that corner goes on the front corner of the tiles it covers, and a piece never
+      // spills wider than those tiles.
+      let baseY = fy;
+      if (item.grid && item.cell && !frame.flat) {
+        const half = item.cell.size / item.grid / 2;
+        const [, frontY] = toScreen(frame, { s: spot.s + half, t: spot.t + half });
+        const [lx] = toScreen(frame, { s: spot.s - half, t: spot.t + half });
+        const [rx] = toScreen(frame, { s: spot.s + half, t: spot.t - half });
+        const tileWidth = Math.abs(rx - lx);
+        if (h * ratio > tileWidth * 1.05) h = tileWidth * 1.05 / ratio;
+        baseY = frontY - (item.cell.size === 1 ? (frontY - fy) * .35 : (frontY - fy) * .15);
+      }
+      boxes.push({ id, x: fx - h * ratio / 2, y: baseY - h, w: h * ratio, h });
+      placedAt[id] = { x: fx, y: baseY, cy: fy, h, w: h * ratio, flip: !!item.flip };
+      scenery.push({ y: baseY, paint: () => {
         if (item.kind === "lamp" && visit.lit) {
-          const glow = ctx.createRadialGradient(fx, fy - h * .85, 1, fx, fy - h * .85, h);
+          const glow = ctx.createRadialGradient(fx, baseY - h * .85, 1, fx, baseY - h * .85, h);
           glow.addColorStop(0, "rgba(255, 214, 140, .45)");
           glow.addColorStop(1, "rgba(255, 214, 140, 0)");
           ctx.fillStyle = glow;
-          ctx.fillRect(fx - h, fy - h * 1.9, h * 2, h * 2);
+          ctx.fillRect(fx - h, baseY - h * 1.9, h * 2, h * 2);
         }
         shadow(fx, fy, h * .45);
-        sprite(image, fx, fy, h, !!item.flip);
+        sprite(image, fx, baseY, h, !!item.flip);
         if (visit.editing) {
           ctx.save();
           ctx.strokeStyle = visit.selected === id ? "#ffd68a" : "rgba(255, 255, 255, .7)";
           ctx.lineWidth = visit.selected === id ? .8 : .4;
           ctx.setLineDash([1.2, .8]);
-          ctx.strokeRect(fx - h * ratio / 2 - .6, fy - h - .6, h * ratio + 1.2, h + 1.2);
+          ctx.strokeRect(fx - h * ratio / 2 - .6, baseY - h - .6, h * ratio + 1.2, h + 1.2);
           ctx.restore();
         }
         if ((item.kind === "plant" && visit.watered === true) || (visit.watered && visit.watered[id])) {
           ctx.fillStyle = "#bfe7f2";
-          for (const [dx, dy] of [[-.25, -.35], [.15, -.55], [.3, -.2]]) ctx.fillRect(fx + dx * h, fy + dy * h, .7, 1.2);
+          for (const [dx, dy] of [[-.25, -.35], [.15, -.55], [.3, -.2]]) ctx.fillRect(fx + dx * h, baseY + dy * h, .7, 1.2);
         }
       } });
     }
@@ -405,7 +420,54 @@ const StudioArt = (() => {
     // Walking away from the viewer shows the back view, when the character has one.
     const backImage = sprites.get("look/" + items.look.id + "-" + (items.variant || "1") + ":back");
     const figure = visit.away && ready(backImage) ? backImage : lookImage;
-    scenery.push({ y: py, paint: () => {
+    // Activities with drawn poses: asleep on the bed, sitting in the chair, at the desk, cooking, wild card.
+    const activity = visit.activity;
+    const poseImage = activity && sprites.get("look/" + items.look.id + "-" + (items.variant || "1") + ":" + activity.pose);
+    if (ready(poseImage)) {
+      const spot = activity.piece && placedAt[activity.piece];
+      const t = (performance.now() - (activity.start || 0)) / 1000;
+      const pw = poseImage.naturalWidth, ph = poseImage.naturalHeight;
+      let x = px, y = py, h = height * (activity.pose === "study" || activity.pose === "read" ? .88 : 1), depth = py;
+      let bob = 0, squash = 1, flip = facing;
+      if (activity.pose === "sleep" && spot) {
+        // Lying down: fit the drawing to the bed and lie on top of it.
+        const w = spot.w * .78;
+        h = w * ph / pw;
+        x = spot.x; y = spot.cy + h * .15; depth = spot.y + .01; flip = spot.flip;
+        squash = 1 + Math.sin(t * 1.6) * .025;
+      } else if (activity.pose === "read" && spot) {
+        x = spot.x; y = spot.cy + spot.h * .05; depth = spot.y + .01; flip = spot.flip;
+        bob = Math.sin(t * 1.2) * .006;
+      } else if (activity.pose === "study") {
+        bob = Math.abs(Math.sin(t * 2.2)) * .008;
+      } else if (activity.pose === "cook") {
+        bob = Math.abs(Math.sin(t * 3)) * .01;
+      } else if (activity.pose === "wild") {
+        bob = Math.abs(Math.sin(t * 4)) * .02;
+      }
+      scenery.push({ y: depth, paint: () => {
+        if (activity.pose !== "sleep") shadow(x, y, h * .4);
+        const w = h * pw / ph;
+        ctx.save();
+        ctx.translate(x, y - bob * h);
+        ctx.scale(flip ? -1 : 1, squash);
+        ctx.drawImage(poseImage, -w / 2, -h, w, h);
+        ctx.restore();
+        if (activity.pose === "cook" && spot) {
+          // Steam rising from the stove.
+          ctx.save();
+          for (let k = 0; k < 3; k++) {
+            const p = (t * .6 + k / 3) % 1;
+            ctx.globalAlpha = (1 - p) * .55;
+            ctx.fillStyle = "#f4efe6";
+            ctx.beginPath();
+            ctx.arc(spot.x + Math.sin((t + k) * 2) * 1.2, spot.y - spot.h * (.8 + p * .6), .8 + p * 1.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      } });
+    } else scenery.push({ y: py, paint: () => {
       shadow(px, py, height * .45 * (1 - motion.bob));
       if (!ready(figure)) return;
       ctx.save();

@@ -109,6 +109,33 @@ const Progression = (() => {
   // hairless body plus a hair layer; "own" keeps the character's original hair. Styles appear here as
   // their art is added (art/hair/<id>.png), and layered bodies as art/looks/<style>-<n>[-<level>]-body.png.
   const hairStyles = [];
+  // Activity poses: each character is drawn studying, reading, cooking, asleep and doing its style's
+  // wild card, at every outfit level (art/looks/<style>-<n>[-<level>]-<pose>.png). Styles appear in
+  // poseArt as their art is added; until then activities play with the standing drawing.
+  const poses = ["study", "read", "cook", "sleep", "wild"];
+  const poseArt = new Set([]);
+  const wildCards = {
+    "light-academia": { button: "Write a letter", verb: "wrote a letter with a quill" },
+    skater: { button: "Do a kickflip", verb: "landed a kickflip" },
+    varsity: { button: "Shoot hoops", verb: "shot some hoops" },
+    farmer: { button: "Plant seeds", verb: "planted some seeds" },
+    artist: { button: "Paint", verb: "painted at the easel" },
+    gamer: { button: "Play a handheld", verb: "beat a level" },
+    surfer: { button: "Wax the board", verb: "waxed the surfboard" },
+    explorer: { button: "Use binoculars", verb: "spotted something through the binoculars" },
+    vintage: { button: "Snap a photo", verb: "snapped a photo" },
+    minimalist: { button: "Meditate", verb: "meditated for a moment" },
+    "dark-academia": { button: "Write by candlelight", verb: "wrote by candlelight" },
+    equestrian: { button: "Polish riding boots", verb: "polished the riding boots" },
+    kawaii: { button: "Plushie dance", verb: "danced with a plushie" },
+    punk: { button: "Guitar solo", verb: "played a guitar solo" },
+    goth: { button: "Brew a potion", verb: "brewed a potion" },
+    y2k: { button: "Sing", verb: "sang a pop song" },
+    hacker: { button: "Jack into VR", verb: "explored VR with goggles and gloves" },
+    witchcore: { button: "Read tarot", verb: "read the tarot cards" },
+    solarpunk: { button: "Fly the solar drone", verb: "flew the solar drone" },
+    regency: { button: "Take tea", verb: "took tea from fine china" }
+  };
   // Styles whose characters have a back view (art/looks/<style>-<n>[-<level>]-back.png).
   const backArt = new Set([]);
   const layeredLooks = new Set([]);
@@ -221,12 +248,14 @@ const Progression = (() => {
   // The floor is a grid of tiles that grows with the room tier. Each piece covers a square of tiles
   // (big pieces 2 × 2, the rest 1 × 1) and pieces never overlap; rugs only block other rugs.
   const gridSize = { 1: 6, 2: 8, 3: 10, 4: 12 };
-  const widePiece = /bed|\bcot\b|sofa|couch|chaise|piano|desk|drafting|table|ramp|drums|hammock|treadmill|bench|press|pinball|\btv\b|fence|sideboard|rug|mat\b/;
+  // Most pieces cover 2 × 2 tiles; small things (lamps, plants, stands, clocks) cover one.
+  const smallPiece = /lamp|candelabra|plant|fern|palm|monstera|mandrake|rose|cactus|bonsai|\bfig\b|books|broom|bust|sculpture|globe|crystal|clock|microphone|guitar|easel|telescope|raven|mirror|basket|boombox|drone|hay|teddy|tree/;
   function footprint(id) {
     const piece = furniture[id];
     if (!piece) return 1;
+    if (piece.floor) return 2;
     const own = piece.theme ? id.slice(piece.theme.length + 1) : id;
-    return piece.floor || widePiece.test(`${own} ${piece.label.toLowerCase()}`) ? 2 : 1;
+    return smallPiece.test(`${own} ${piece.label.toLowerCase()}`) ? 1 : 2;
   }
   const gridFor = (data, room) => gridSize[roomTier(data, room)] || gridSize[1];
   // The tile square whose center is nearest to (s, t), kept inside the room.
@@ -789,6 +818,6 @@ const Progression = (() => {
   }
 
   return { worldOpen, worldMark, collectReward, shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
-    furnish, furnitureFor, backArt, hairStyles, layeredLooks, setHair, petUpgrades, petArt, petLevel, upgradePet, outfitUpgrades, outfitArt, lookLevel, upgradeOutfit, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
+    furnish, furnitureFor, poses, poseArt, wildCards, backArt, hairStyles, layeredLooks, setHair, petUpgrades, petArt, petLevel, upgradePet, outfitUpgrades, outfitArt, lookLevel, upgradeOutfit, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;

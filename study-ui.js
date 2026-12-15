@@ -376,6 +376,9 @@ const StudyUI = (() => {
     const outfit = items.outfit ?? Progression.lookLevel(current, items.look.id);
     const hair = items.hair !== undefined ? items.hair : Progression.design(current).hair;
     map.set(lookKey(items.look.id, items.variant), character(items.look.id, items.variant, outfit, hair === "own" ? undefined : hair, redraw));
+    if (Progression.poseArt.has(items.look.id)) for (const pose of Progression.poses) {
+      map.set(lookKey(items.look.id, items.variant) + ":" + pose, character(items.look.id, items.variant, outfit, hair === "own" ? undefined : hair, redraw, "-" + pose));
+    }
     if (Progression.backArt.has(items.look.id)) {
       map.set(lookKey(items.look.id, items.variant) + ":back", character(items.look.id, items.variant, outfit, hair === "own" ? undefined : hair, redraw, "-back"));
     }
@@ -472,6 +475,7 @@ const StudyUI = (() => {
           <button class="secondary" data-walk="9,0" aria-label="Walk right">▶</button>
         </div>
         <button id="room-interact" disabled>Interact</button>
+        ${Progression.wildCards[items.look.id] ? `<button id="room-special" class="secondary">${esc(Progression.wildCards[items.look.id].button)}</button>` : ""}
         <button id="avatar-zoom" class="secondary" aria-pressed="${closeup}">Close-up</button>
         ${Progression.roomFurniture(current, items.room.id).length ? `<button id="arrange" class="secondary" aria-pressed="false">Move furniture</button>` : ""}
       </div>
@@ -702,6 +706,8 @@ const StudyUI = (() => {
       drawRoom();
     };
     interact.onclick = () => { if (nearby) life.use(nearby[0]); };
+    const specialButton = app.querySelector("#room-special");
+    if (specialButton) specialButton.onclick = () => { if (!editing && !closeup) life.special(Progression.wildCards[items.look.id]); };
     app.querySelector("#avatar-zoom").onclick = event => {
       closeup = !closeup;
       event.currentTarget.setAttribute("aria-pressed", String(closeup));

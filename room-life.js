@@ -5,16 +5,17 @@ const RoomLife = (() => {
   // What the character does at each kind of furniture, matched against the piece's ID and name.
   const activities = [
     [/flower|basket|rose/, { button: "Smell the flowers", verb: "smelled the flowers", emote: "heart", time: 3 }],
-    [/\bbed\b|\bcot\b|hammock/, { button: "Take a nap", verb: "took a short nap", emote: "zzz", pose: "sit", time: 7 }],
-    [/desk|drafting|typewriter|workbench|writing/, { button: "Study here", verb: "studied at the desk", emote: "book", time: 6 }],
-    [/armchair|chair|sofa|couch|chaise|beanbag|lounge|bench/, { button: "Sit and read", verb: "sat down to read", emote: "book", pose: "sit", time: 6 }],
+    [/\bbed\b|\bcot\b|hammock/, { button: "Take a nap", verb: "took a short nap", emote: "zzz", pose: "sit", activity: "sleep", time: 7 }],
+    [/desk|drafting|typewriter|workbench|writing/, { button: "Study here", verb: "studied at the desk", emote: "book", activity: "study", time: 6 }],
+    [/armchair|chair|sofa|couch|chaise|beanbag|lounge|bench/, { button: "Sit and read", verb: "sat down to read", emote: "book", pose: "sit", activity: "read", time: 6 }],
     [/teddy|plush/, { button: "Give a hug", verb: "gave the teddy a hug", emote: "heart", time: 3 }],
     [/fish|raven|cat-tree|cat tree/, { button: "Say hi", verb: "said hi", emote: "heart", time: 3 }],
     [/clock/, { button: "Check the time", verb: "checked the time", emote: "exclaim", time: 2.5 }],
     [/bookshelf|bookcase|shelf|cabinet|\bbooks\b|book stack/, { button: "Browse the shelf", verb: "browsed the shelf", emote: "book", time: 4, notes: true }],
     [/lamp|candelabra|lantern/, { button: "Toggle lamp", verb: "switched the lamp", emote: "sparkle", time: 2, effect: "lamp" }],
     [/fern|plant|tree|planter|bonsai|cactus|palm|mandrake/, { button: "Water the plant", verb: "watered the plant", emote: "drop", time: 3.5, effect: "water" }],
-    [/stove|fireplace|hearth|cauldron/, { button: "Warm up", verb: "warmed up by the fire", emote: "heart", time: 4 }],
+    [/stove|cauldron|kitchen|oven/, { button: "Cook something", verb: "cooked something tasty", emote: "cup", activity: "cook", time: 6 }],
+    [/fireplace|hearth/, { button: "Warm up", verb: "warmed up by the fire", emote: "heart", time: 4 }],
     [/piano|guitar|drum|synth|keyboard|harp|jukebox|record|gramophone|boombox|microphone|amplifier/, { button: "Play music", verb: "played some music", emote: "note", time: 5 }],
     [/arcade|pinball|tv|console|game|ramp|hoop|treadmill|weight|dumbbell|ball/, { button: "Play", verb: "played for a bit", emote: "star", time: 5 }],
     [/telescope|globe|crystal|mirror|case|projector|bust|sculpture|easel|wheel|press/, { button: "Take a look", verb: "took a closer look", emote: "sparkle", time: 4 }],
@@ -63,6 +64,8 @@ const RoomLife = (() => {
       state.manual = manual;
       if (manual) state.manualUntil = performance.now() + 12000;
       visit.emote = null;
+      visit.activity = null;
+      visit.pose = "stand";
       face(state.target);
     }
     function use(id, manual = false) {
@@ -79,9 +82,23 @@ const RoomLife = (() => {
       face(piece);
       visit.emote = { icon: activity.emote, start: performance.now() };
       visit.pose = activity.pose || "stand";
+      visit.activity = activity.activity ? { pose: activity.activity, piece: id, start: performance.now() } : null;
       if (activity.effect === "lamp") visit.lit = !visit.lit;
       if (activity.effect === "water") (visit.watered ||= {})[id] = true;
       if (state.manual) onDone?.(piece, activity);
+    }
+    // The style's wild card: done on the spot, no furniture needed.
+    function special(card, manual = true) {
+      if (!card) return;
+      state.piece = null;
+      state.mode = "act";
+      state.manual = manual;
+      if (manual) state.manualUntil = performance.now() + 12000;
+      state.timer = 6;
+      visit.pose = "stand";
+      visit.emote = { icon: "sparkle", start: performance.now() };
+      visit.activity = { pose: "wild", start: performance.now() };
+      onDone?.(null, card);
     }
     function chooseNext() {
       const usable = pieces().filter(([id, piece]) => activityFor(id, piece) && id !== state.last);
@@ -116,6 +133,7 @@ const RoomLife = (() => {
           state.mode = "idle";
           state.timer = random(3, 6);
           visit.pose = "stand";
+          visit.activity = null;
           visit.emote = null;
         } else if (state.mode === "idle") {
           state.glance -= dt;
@@ -170,8 +188,8 @@ const RoomLife = (() => {
       }
     }
     return {
-      update, goTo: target => goTo(target, { manual: true }), use: id => use(id, true),
-      pause: paused => { state.paused = paused; if (paused) { visit.emote = null; visit.pose = "stand"; } },
+      update, goTo: target => goTo(target, { manual: true }), use: id => use(id, true), special,
+      pause: paused => { state.paused = paused; if (paused) { visit.emote = null; visit.pose = "stand"; visit.activity = null; } },
       nearby: () => pieces().find(([id, piece]) => activityFor(id, piece) && near(piece, visit.position) <= .26)
     };
   }

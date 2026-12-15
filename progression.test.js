@@ -227,7 +227,7 @@ assert(P.moveFurniture(facingRoom, "room-cottagecore", "cottagecore-bed", .2, .7
 assert.equal(pieceIn("cottagecore-bed").flip, false, "bed by the left wall keeps its drawing");
 assert(P.moveFurniture(facingRoom, "room-cottagecore", "cottagecore-bed", .7, .2));
 assert.equal(pieceIn("cottagecore-bed").flip, true, "bed by the right wall is mirrored");
-assert(P.moveFurniture(facingRoom, "room-cottagecore", "cottagecore-armchair", .1, .9));
+assert(P.moveFurniture(facingRoom, "room-cottagecore", "cottagecore-armchair", .15, .5));
 assert.equal(pieceIn("cottagecore-armchair").flip, true);
 assert(P.moveFurniture(facingRoom, "room-cottagecore", "cottagecore-fern", .9, .9));
 assert.equal(pieceIn("cottagecore-fern").flip, false, "plants never turn on their own");
@@ -507,3 +507,10 @@ console.log("Hair checks passed.");
 // Back views for walking away from the viewer, style by style as the art exists.
 for (const look of P.backArt) for (const v of P.variants) assert(fs.existsSync(`art/looks/${look}-${v}-back.png`), `missing back view ${look}-${v}`);
 console.log("Back view checks passed.");
+
+// Every style has a wild card activity, and pose art (when added) covers all poses and outfit levels.
+for (const look of P.cosmetics.filter(entry => entry.slot === "look")) assert(P.wildCards[look.id]?.button, "wild card for " + look.id);
+for (const look of P.poseArt) for (const v of P.variants) for (const pose of P.poses) for (const level of ["", "-2", "-3", "-4"]) {
+  assert(fs.existsSync(`art/looks/${look}-${v}${level}-${pose}.png`), `missing pose ${look}-${v}${level}-${pose}`);
+}
+console.log("Activity pose checks passed.");
