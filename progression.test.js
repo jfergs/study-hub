@@ -454,9 +454,11 @@ for (const theme of P.fourthTierArt) assert(fs.existsSync(`art/rooms/${theme}-4.
 for (const room of P.cosmetics.filter(entry => entry.slot === "room" && entry.theme)) assert.equal(room.tiers.length, 4, "four tier names for " + room.id);
 console.log("Starter kits, furniture upgrades, mix and match and tier 4 checks passed.");
 
+const layers = JSON.parse(fs.readFileSync("art/layers.json", "utf8"));
 // Outfits upgrade three times per style once the art exists; all three characters share the level.
 const dresser = P.fresh();
 dresser.ledger.seed = { delta: 500, xp: P.levelStart(10), date: day1 };
+const hadOutfitArt = P.outfitArt.delete("light-academia"); // test the gate whether or not the art exists
 assert.equal(P.upgradeOutfit(dresser, "light-academia", day1), false, "no outfit art yet");
 P.outfitArt.add("light-academia");
 assert.equal(P.upgradeOutfit(dresser, "goth", day1), false, "must own the style");
@@ -469,6 +471,11 @@ assert.equal(P.readShare(dressedShare).outfit, 4);
 assert.throws(() => P.readShare({ ...dressedShare, ll: 7 }), /not valid/);
 P.outfitArt.delete("light-academia");
 assert.throws(() => P.readShare(dressedShare), /not valid/, "levels need art on the visitor's device too");
+if (hadOutfitArt) P.outfitArt.add("light-academia");
+for (const look of P.outfitArt) for (const v of P.variants) for (const level of [2, 3, 4]) {
+  assert(fs.existsSync(`art/looks/${look}-${v}-${level}-body.png`), `missing outfit body ${look}-${v}-${level}`);
+  if (P.layeredLooks.has(look)) assert(layers.bodies[`${look}-${v}-${level}-body`], `missing anchor ${look}-${v}-${level}`);
+}
 for (const look of P.outfitArt) for (const v of P.variants) for (const level of [2, 3, 4]) {
   assert(fs.existsSync(`art/looks/${look}-${v}-${level}.png`), `missing outfit art ${look}-${v}-${level}`);
 }
@@ -504,7 +511,6 @@ P.hairStyles.pop();
 for (const style of P.hairStyles) assert(fs.existsSync(`art/hair/${style.id}.png`), "missing hair art " + style.id);
 for (const look of P.layeredLooks) for (const v of P.variants) assert(fs.existsSync(`art/looks/${look}-${v}-body.png`), `missing body ${look}-${v}`);
 // Every body and hairstyle has a head anchor (center x, top y, width) so any hair fits any body.
-const layers = JSON.parse(fs.readFileSync("art/layers.json", "utf8"));
 for (const look of P.layeredLooks) for (const v of P.variants) assert.equal(layers.bodies[`${look}-${v}-body`]?.length, 3, `anchor for ${look}-${v}`);
 for (const style of P.hairStyles) assert.equal(layers.hair[style.id]?.length, 3, "anchor for hair " + style.id);
 assert.equal(new Set(P.hairStyles.map(style => style.label)).size, P.hairStyles.length, "hairstyle names are unique");
