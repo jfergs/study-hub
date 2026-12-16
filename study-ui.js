@@ -19,15 +19,22 @@ const StudyUI = (() => {
   let layers = null;
   fetch("art/layers.json").then(response => response.ok ? response.json() : null).then(data => { layers = data; }).catch(() => {});
   const composites = new Map();
-  // view is "" for the front or "-back" for the back view (back hair is art/hair/<id>-back.png).
+  // view is "" for the front, "-back" for the back view, or "-<pose>" for an activity pose. Back views and
+  // poses exist only as hairless bodies (art/looks/<...>-body<view>.png); hair is always layered on, the
+  // character's own hairstyle unless another is picked. Back hair is art/hair/<id>-back.png; poses use the
+  // front hair. The sleeping body lies with its head on the left: its anchor is measured on the body turned
+  // upright (a quarter turn clockwise), so the hair goes on upright and the result turns back.
   function character(look, variant, level, hair, onload, view = "") {
-    const plain = image(view ? `art/looks/${look}-${variant}${level > 1 ? "-" + level : ""}${view}.png` : spritePath(lookKey(look, variant, level)), onload);
-    if (!hair || !layers || !Progression.layeredLooks.has(look)) return plain;
-    const bodyName = `${look}-${variant}${level > 1 ? "-" + level : ""}-body${view}`;
+    const lv = level > 1 ? "-" + level : "";
+    const front = () => image(spritePath(lookKey(look, variant, level)), onload);
+    if (!view && !hair) return front();
+    if (!layers || !Progression.layeredLooks.has(look)) return front();
+    const hairId = (hair || `${look}-${variant}`) + (view === "-back" ? "-back" : "");
+    const bodyName = `${look}-${variant}${lv}-body${view}`;
     const bodyAnchor = layers.bodies?.[bodyName];
-    const hairAnchor = layers.hair?.[hair + view];
-    if (!bodyAnchor || !hairAnchor) return plain;
-    const key = bodyName + "+" + hair;
+    const hairAnchor = layers.hair?.[hairId];
+    if (!bodyAnchor || !hairAnchor) return front();
+    const key = bodyName + "+" + hairId;
     if (composites.has(key)) {
       const ready = composites.get(key);
       if (!(ready.complete && ready.naturalWidth) && onload) ready.addEventListener("load", onload, { once: true });
@@ -37,29 +44,40 @@ const StudyUI = (() => {
     composites.set(key, result);
     if (onload) result.addEventListener("load", onload, { once: true });
     const body = image(`art/looks/${bodyName}.png`);
-    const strands = image(`art/hair/${hair}${view}.png`);
+    const strands = image(`art/hair/${hairId}.png`);
+    const sleeping = view === "-sleep";
     const build = () => {
       if (!(body.complete && body.naturalWidth && strands.complete && strands.naturalWidth)) return;
       const [bx, btop, bw] = bodyAnchor;
       const [hx, htop, hw] = hairAnchor;
       const k = bw / hw;
+      const W = sleeping ? body.naturalHeight : body.naturalWidth, H = sleeping ? body.naturalWidth : body.naturalHeight;
       const hairX = bx - hx * k, hairY = btop - htop * k, hairW = strands.naturalWidth * k, hairH = strands.naturalHeight * k;
       const left = Math.min(0, hairX), top = Math.min(0, hairY);
-      const right = Math.max(body.naturalWidth, hairX + hairW), bottom = Math.max(body.naturalHeight, hairY + hairH);
+      const right = Math.max(W, hairX + hairW), bottom = Math.max(H, hairY + hairH);
       const canvas = document.createElement("canvas");
       canvas.width = Math.ceil(right - left);
       canvas.height = Math.ceil(bottom - top);
       const ctx = canvas.getContext("2d");
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(body, -left, -top);
+      if (sleeping) {   // turn the lying body upright: a quarter turn clockwise
+        ctx.save(); ctx.translate(-left + W, -top); ctx.rotate(Math.PI / 2); ctx.drawImage(body, 0, 0); ctx.restore();
+      } else ctx.drawImage(body, -left, -top);
       ctx.drawImage(strands, hairX - left, hairY - top, hairW, hairH);
-      result.src = canvas.toDataURL();
+      if (sleeping) {   // and lay it back down, head on the left
+        const flat = document.createElement("canvas");
+        flat.width = canvas.height; flat.height = canvas.width;
+        const f = flat.getContext("2d");
+        f.imageSmoothingEnabled = false;
+        f.translate(0, canvas.width); f.rotate(-Math.PI / 2); f.drawImage(canvas, 0, 0);
+        result.src = flat.toDataURL();
+      } else result.src = canvas.toDataURL();
     };
     body.addEventListener("load", build, { once: true });
     strands.addEventListener("load", build, { once: true });
     build();
     // Until the layers load, show the character with their own hair.
-    return result.complete && result.naturalWidth ? result : plain;
+    return result.complete && result.naturalWidth ? result : front();
   }
   const myCharacter = (look, variant, onload) =>
     character(look, variant, Progression.lookLevel(current, look), Progression.design(current).hair, onload);

@@ -372,9 +372,9 @@ const sharedLamp = visit.pieces.find(([id]) => id === "cottagecore-lamp")[1];
 const hostLamp = P.roomFurniture(host, "room-cottagecore").find(([id]) => id === "cottagecore-lamp")[1];
 assert.deepEqual([sharedLamp.s, sharedLamp.t], [hostLamp.s, hostLamp.t], "visitors see pieces on the same tiles");
 assert.deepEqual(visit.awards, ["first-session", "boss"]);
-for (const broken of [{ ...shared, v: 2 }, { ...shared, l: "nobody" }, { ...shared, r: "supreme-court", f: shared.f }, { ...shared, t: 4 },
+for (const broken of [{ ...shared, v: 2 }, { ...shared, l: "nobody" }, { ...shared, r: "supreme-court", f: shared.f }, { ...shared, t: 5 },
   { ...shared, f: [["lamp", 50, 50]] }, { ...shared, f: [["cottagecore-bed", 500, 50]] }, { ...shared, f: Array(9).fill(["cottagecore-bed", 1, 1]) },
-  { ...shared, f: [["cottagecore-bed", 50, 50, 5]] }, { ...shared, f: [["cottagecore-bed", 50, 50, 9]] },
+  { ...shared, f: [["cottagecore-bed", 50, 50, 8]] }, { ...shared, f: [["cottagecore-bed", 50, 50, 9]] },
   { ...shared, a: ["hacked"] }, { ...shared, lv: -1 }, null, "text"]) {
   assert.throws(() => P.readShare(broken), /not valid/);
 }
@@ -420,6 +420,7 @@ for (const theme of P.cosmetics.filter(entry => entry.slot === "room" && entry.s
 // Starter pieces upgrade three times (levels 2-4), each needing a player level and credits, once the art exists.
 const leveler = P.fresh();
 leveler.ledger.seed = { delta: 500, xp: P.levelStart(9), date: day1 };
+const hadPieceArt = ["cottagecore-bed", "cottagecore-desk"].filter(id => P.upgradeArt.delete(id)); // test the gate either way
 assert.equal(P.upgradeFurniture(leveler, "room-cottagecore", "cottagecore-bed", day1), false, "no upgrade art yet");
 P.upgradeArt.add("cottagecore-bed");
 P.upgradeArt.add("cottagecore-desk");
@@ -438,18 +439,21 @@ assert(P.upgradeFurniture(lowLevel, "room-cottagecore", "cottagecore-desk", day1
 assert.equal(P.upgradeFurniture(lowLevel, "room-cottagecore", "cottagecore-desk", day1), false, "level 3 needs player level 5");
 P.upgradeArt.delete("cottagecore-bed");
 P.upgradeArt.delete("cottagecore-desk");
+for (const id of hadPieceArt) P.upgradeArt.add(id);
 for (const id of P.upgradeArt) for (const level of [2, 3, 4]) assert(fs.existsSync(`art/furniture/${id}-${level}.png`), `missing upgrade art ${id}-${level}`);
 
 // Rooms have a fourth size once its art exists, at player level 12.
 const mansion = P.fresh();
 mansion.ledger.seed = { delta: 1000, xp: P.levelStart(12), date: day1 };
 for (const tier of [2, 3]) assert(P.upgradeRoom(mansion, "room-cottagecore", day1), "tier " + tier);
+const hadTier4 = P.fourthTierArt.delete("cottagecore");
 assert.equal(P.upgradeRoom(mansion, "room-cottagecore", day1), false, "no tier 4 art yet");
 P.fourthTierArt.add("cottagecore");
 assert(P.upgradeRoom(mansion, "room-cottagecore", day1));
 assert.equal(P.roomTier(mansion, "room-cottagecore"), 4);
 assert.equal(P.gridFor(mansion, "room-cottagecore"), 12);
 P.fourthTierArt.delete("cottagecore");
+if (hadTier4) P.fourthTierArt.add("cottagecore");
 for (const theme of P.fourthTierArt) assert(fs.existsSync(`art/rooms/${theme}-4.png`), "missing tier 4 art for " + theme);
 for (const room of P.cosmetics.filter(entry => entry.slot === "room" && entry.theme)) assert.equal(room.tiers.length, 4, "four tier names for " + room.id);
 console.log("Starter kits, furniture upgrades, mix and match and tier 4 checks passed.");
@@ -485,12 +489,14 @@ console.log("Outfit upgrade checks passed.");
 const petOwner = P.fresh();
 petOwner.ledger.seed = { delta: 500, xp: P.levelStart(10), date: day1 };
 assert(P.buy(petOwner, "owl", day1));
+const hadPetArt = P.petArt.delete("owl");
 assert.equal(P.upgradePet(petOwner, "owl", day1), false, "no pet art yet");
 P.petArt.add("owl");
 for (const level of [2, 3, 4]) assert(P.upgradePet(petOwner, "owl", day1), "pet level " + level);
 assert.equal(P.upgradePet(petOwner, "owl", day1), false);
 assert.equal(P.readShare(JSON.parse(JSON.stringify(P.shareRoom(petOwner)))).petLevel, 4);
 P.petArt.delete("owl");
+if (hadPetArt) P.petArt.add("owl");
 for (const pet of P.petArt) for (const level of [2, 3, 4]) assert(fs.existsSync(`art/pets/${pet}-${level}.png`), `missing pet art ${pet}-${level}`);
 // Everything that upgrades has 4 levels in total: rooms, outfits, furniture and pets.
 for (const rules of [P.tierRules, P.outfitUpgrades, P.furnitureUpgrades, P.petUpgrades]) assert.deepEqual(Object.keys(rules), ["2", "3", "4"]);
@@ -517,13 +523,21 @@ assert.equal(new Set(P.hairStyles.map(style => style.label)).size, P.hairStyles.
 console.log("Hair checks passed.");
 
 // Back views for walking away from the viewer, style by style as the art exists.
-for (const look of P.backArt) for (const v of P.variants) assert(fs.existsSync(`art/looks/${look}-${v}-back.png`), `missing back view ${look}-${v}`);
+// They are hairless bodies (every outfit level) plus back hair layers; the app puts the hair on.
+for (const look of P.backArt) for (const v of P.variants) {
+  for (const level of ["", "-2", "-3", "-4"]) {
+    assert(fs.existsSync(`art/looks/${look}-${v}${level}-body-back.png`), `missing back view ${look}-${v}${level}`);
+    assert.equal(layers.bodies[`${look}-${v}${level}-body-back`]?.length, 3, `anchor for back view ${look}-${v}${level}`);
+  }
+  assert(fs.existsSync(`art/hair/${look}-${v}-back.png`) && layers.hair[`${look}-${v}-back`], `missing back hair ${look}-${v}`);
+}
 console.log("Back view checks passed.");
 
 // Every style has a wild card activity, and pose art (when added) covers all poses and outfit levels.
 for (const look of P.cosmetics.filter(entry => entry.slot === "look")) assert(P.wildCards[look.id]?.button, "wild card for " + look.id);
 for (const look of P.poseArt) for (const v of P.variants) for (const pose of P.poses) for (const level of ["", "-2", "-3", "-4"]) {
-  assert(fs.existsSync(`art/looks/${look}-${v}${level}-${pose}.png`), `missing pose ${look}-${v}${level}-${pose}`);
+  assert(fs.existsSync(`art/looks/${look}-${v}${level}-body-${pose}.png`), `missing pose ${look}-${v}${level}-${pose}`);
+  assert.equal(layers.bodies[`${look}-${v}${level}-body-${pose}`]?.length, 3, `anchor for pose ${look}-${v}${level}-${pose}`);
 }
 console.log("Activity pose checks passed.");
 

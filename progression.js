@@ -91,7 +91,7 @@ const Progression = (() => {
   }
   // Pets level up the same way: base + 3 upgrades, once the art exists.
   const petUpgrades = { 2: { price: 30, level: 3 }, 3: { price: 60, level: 6 }, 4: { price: 100, level: 10 } };
-  const petArt = new Set([]);
+  const petArt = new Set(["calico", "duck", "owl", "robot"]);
   function petLevel(data, pet) {
     let level = 1;
     while (level < 4 && data.ledger[`pet-level/${pet}/${level + 1}`]) level++;
@@ -174,7 +174,7 @@ const Progression = (() => {
   // wild card, at every outfit level (art/looks/<style>-<n>[-<level>]-<pose>.png). Styles appear in
   // poseArt as their art is added; until then activities play with the standing drawing.
   const poses = ["study", "read", "cook", "sleep", "wild"];
-  const poseArt = new Set([]);
+  const poseArt = new Set(["artist", "dark-academia", "equestrian", "explorer", "farmer", "gamer", "goth", "hacker", "kawaii", "light-academia", "minimalist", "punk", "regency", "skater", "solarpunk", "surfer", "varsity", "vintage", "witchcore", "y2k"]);
   const wildCards = {
     "light-academia": { button: "Write a letter", verb: "wrote a letter with a quill" },
     skater: { button: "Do a kickflip", verb: "landed a kickflip" },
@@ -198,7 +198,7 @@ const Progression = (() => {
     regency: { button: "Take tea", verb: "took tea from fine china" }
   };
   // Styles whose characters have a back view (art/looks/<style>-<n>[-<level>]-back.png).
-  const backArt = new Set([]);
+  const backArt = new Set(["artist", "dark-academia", "equestrian", "explorer", "farmer", "gamer", "goth", "hacker", "kawaii", "light-academia", "minimalist", "punk", "regency", "skater", "solarpunk", "surfer", "varsity", "vintage", "witchcore", "y2k"]);
   const layeredLooks = new Set(["artist", "dark-academia", "equestrian", "explorer", "farmer", "gamer", "goth", "hacker", "kawaii", "light-academia", "minimalist", "punk", "regency", "skater", "solarpunk", "surfer", "varsity", "vintage", "witchcore", "y2k"]);
   function setHair(data, hair) {
     if (hair !== "own" && !hairStyles.some(style => style.id === hair)) return false;
@@ -450,7 +450,7 @@ const Progression = (() => {
   // Every redrawn piece levels up from 1 to 4 (base + 3 upgrades). A level needs its art, so upgrades open
   // piece by piece as the art is added; upgradeArt lists the pieces that have it.
   const furnitureUpgrades = { 2: { price: 30, level: 2 }, 3: { price: 60, level: 5 }, 4: { price: 100, level: 9 } };
-  const upgradeArt = new Set([]);
+  const upgradeArt = new Set(["artist-bed", "artist-canvas-rack", "artist-desk", "artist-easel", "artist-lamp", "artist-lounge-chair", "artist-monstera", "artist-pottery-wheel", "artist-press", "artist-rug", "artist-sculpture", "artist-supply-cart", "cottagecore-armchair", "cottagecore-bed", "cottagecore-bookshelf", "cottagecore-chest", "cottagecore-desk", "cottagecore-fern", "cottagecore-flower-basket", "cottagecore-lamp", "cottagecore-lemon-tree", "cottagecore-rug", "cottagecore-side-table", "cottagecore-stove", "dark-academia-armchair", "dark-academia-bed", "dark-academia-bookcase", "dark-academia-books", "dark-academia-clock", "dark-academia-desk", "dark-academia-fern", "dark-academia-globe", "dark-academia-gramophone", "dark-academia-lamp", "dark-academia-rug", "dark-academia-typewriter", "equestrian-armchair", "equestrian-bed", "equestrian-bookshelf", "equestrian-chest", "equestrian-desk", "equestrian-fence", "equestrian-hay", "equestrian-lamp", "equestrian-plant", "equestrian-rug", "equestrian-tack-rack", "equestrian-trophy-cabinet", "explorer-armchair", "explorer-cot", "explorer-crates", "explorer-desk", "explorer-fern", "explorer-gear-rack", "explorer-hammock", "explorer-lamp", "explorer-rug", "explorer-specimen-case", "explorer-stove", "explorer-telescope", "gamer-arcade", "gamer-beanbag", "gamer-bed", "gamer-chair", "gamer-desk", "gamer-lamp", "gamer-pinball", "gamer-plant", "gamer-rug", "gamer-sofa", "gamer-tv", "gamer-vending", "goth-bed", "goth-bookcase", "goth-chaise", "goth-chest", "goth-desk", "goth-lamp", "goth-mirror", "goth-piano", "goth-raven", "goth-rose", "goth-rug", "goth-table", "hacker-bed", "hacker-chair", "hacker-cyber-plant", "hacker-desk", "hacker-drone", "hacker-fridge", "hacker-holo-table", "hacker-lamp", "hacker-rug", "hacker-server-rack", "hacker-sofa", "hacker-workbench", "kawaii-armchair", "kawaii-bed", "kawaii-cat-tree", "kawaii-desk", "kawaii-lamp", "kawaii-plant", "kawaii-plush-shelf", "kawaii-rug", "kawaii-sofa", "kawaii-tea-table", "kawaii-teddy", "kawaii-toy-chest", "light-academia-armchair", "light-academia-bed", "light-academia-bookshelf", "light-academia-bust", "light-academia-citrus-tree", "light-academia-desk", "light-academia-drafting", "light-academia-lamp", "light-academia-piano", "light-academia-rug", "light-academia-sofa", "light-academia-tea-cart", "minimalist-bed", "minimalist-bonsai", "minimalist-bookshelf", "minimalist-coffee-table", "minimalist-desk", "minimalist-drafting", "minimalist-fig", "minimalist-lamp", "minimalist-lounge-chair", "minimalist-rug", "minimalist-sideboard", "minimalist-sofa", "punk-amplifier", "punk-bed", "punk-cactus", "punk-desk", "punk-drums", "punk-guitar", "punk-jukebox", "punk-microphone", "punk-record-crate", "punk-rug", "punk-sofa", "punk-synth", "regency-bed", "regency-bookcase", "regency-chaise", "regency-desk", "regency-harp", "regency-lamp", "regency-mirror", "regency-orange-tree", "regency-piano", "regency-rug", "regency-sofa", "regency-tea-table", "skater-beanbag", "skater-bed", "skater-boombox", "skater-clothes-rack", "skater-couch", "skater-desk", "skater-lamp", "skater-ramp", "skater-repair-bench", "skater-rug", "skater-snake-plant", "skater-sneaker-shelf", "solarpunk-battery", "solarpunk-bed", "solarpunk-desk", "solarpunk-hydro-shelf", "solarpunk-lamp", "solarpunk-lounge-chair", "solarpunk-planter", "solarpunk-robot", "solarpunk-rug", "solarpunk-seed-cabinet", "solarpunk-telescope", "solarpunk-tree", "surfer-armchair", "surfer-basket", "surfer-bed", "surfer-board-rack", "surfer-coffee-table", "surfer-desk", "surfer-fish-tank", "surfer-hammock", "surfer-lamp", "surfer-palm", "surfer-rug", "surfer-sofa", "varsity-ball-rack", "varsity-bed", "varsity-desk", "varsity-dumbbells", "varsity-hoop", "varsity-lamp", "varsity-plant", "varsity-rug", "varsity-team-bench", "varsity-treadmill", "varsity-trophy-cabinet", "varsity-weight-bench", "vintage-armchair", "vintage-bed", "vintage-desk", "vintage-jukebox", "vintage-lamp", "vintage-pinball", "vintage-plant", "vintage-projector", "vintage-record-player", "vintage-rug", "vintage-sofa", "vintage-tv", "witchcore-armchair", "witchcore-bed", "witchcore-broom", "witchcore-cabinet", "witchcore-cauldron", "witchcore-crystal", "witchcore-desk", "witchcore-lamp", "witchcore-mandrake", "witchcore-potion-shelf", "witchcore-rug", "witchcore-telescope", "y2k-bed", "y2k-boombox", "y2k-chair", "y2k-desk", "y2k-keyboard", "y2k-lamp", "y2k-microphone", "y2k-plant", "y2k-rug", "y2k-sofa", "y2k-trophy-shelf", "y2k-vanity"]);
   function pieceLevel(data, room, id) {
     let level = 1;
     while (level < 4 && data.ledger[`furniture-level/${room}/${id}/${level + 1}`]) level++;
@@ -591,7 +591,7 @@ const Progression = (() => {
   // Room upgrades: tier 2 and tier 3 cost credits and need a minimum level.
   const tierRules = { 2: { price: 60, level: 3 }, 3: { price: 120, level: 7 }, 4: { price: 200, level: 12 } };
   // The fourth, largest room size opens per theme once its art exists.
-  const fourthTierArt = new Set([]);
+  const fourthTierArt = new Set(["artist", "cottagecore", "dark-academia", "equestrian", "explorer", "gamer", "goth", "hacker", "kawaii", "light-academia", "minimalist", "punk", "regency", "skater", "solarpunk", "surfer", "varsity", "vintage", "witchcore", "y2k"]);
   const maxTier = entry => Math.min(entry?.tiers?.length || 1, entry?.theme && !fourthTierArt.has(entry.theme) ? 3 : 4);
   function roomTier(data, room) {
     let tier = 1;
