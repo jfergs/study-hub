@@ -75,7 +75,7 @@ const Progression = (() => {
   // Outfits upgrade three times (levels 2-4) per style; the level applies to all three characters of
   // that style. A level needs its art, so outfit upgrades open style by style.
   const outfitUpgrades = { 2: { price: 40, level: 3 }, 3: { price: 80, level: 6 }, 4: { price: 140, level: 10 } };
-  const outfitArt = new Set(["artist", "dark-academia", "equestrian", "explorer", "farmer", "gamer", "goth"]);
+  const outfitArt = new Set(["artist", "dark-academia", "equestrian", "explorer", "farmer", "gamer", "goth", "hacker", "kawaii", "light-academia", "minimalist", "punk", "regency", "skater", "solarpunk", "surfer", "varsity", "vintage", "witchcore", "y2k"]);
   function lookLevel(data, look) {
     let level = 1;
     while (level < 4 && data.ledger[`look-level/${look}/${level + 1}`]) level++;
