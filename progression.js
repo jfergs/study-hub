@@ -108,7 +108,68 @@ const Progression = (() => {
   // Hair is a free choice, not an upgrade: any hairstyle on any character. Characters are drawn as a
   // hairless body plus a hair layer; "own" keeps the character's original hair. Styles appear here as
   // their art is added (art/hair/<id>.png), and layered bodies as art/looks/<style>-<n>[-<level>]-body.png.
-  const hairStyles = [];
+  const hairStyles = [
+    { id: "artist-1", label: "Beret bob" },
+    { id: "artist-2", label: "Curly mop" },
+    { id: "artist-3", label: "Top bun" },
+    { id: "dark-academia-1", label: "Low ponytail" },
+    { id: "dark-academia-2", label: "Swept back" },
+    { id: "dark-academia-3", label: "Wavy tousle" },
+    { id: "equestrian-1", label: "Riding helmet" },
+    { id: "equestrian-2", label: "Side part" },
+    { id: "equestrian-3", label: "Cowboy hat" },
+    { id: "explorer-1", label: "Pith helmet" },
+    { id: "explorer-2", label: "Explorer cap" },
+    { id: "explorer-3", label: "Bush hat" },
+    { id: "farmer-1", label: "Flower braids" },
+    { id: "farmer-2", label: "Flat cap" },
+    { id: "farmer-3", label: "Straw hat" },
+    { id: "gamer-1", label: "Cat-ear headset" },
+    { id: "gamer-2", label: "Spiky with headphones" },
+    { id: "gamer-3", label: "Purple beanie" },
+    { id: "goth-1", label: "Long with bangs" },
+    { id: "goth-2", label: "Long waves" },
+    { id: "goth-3", label: "Shaggy" },
+    { id: "hacker-1", label: "Neon bob" },
+    { id: "hacker-2", label: "Faux hawk" },
+    { id: "hacker-3", label: "Neon sweep" },
+    { id: "kawaii-1", label: "Bunny pigtails" },
+    { id: "kawaii-2", label: "Fluffy pink" },
+    { id: "kawaii-3", label: "Lilac waves" },
+    { id: "light-academia-1", label: "Bow and braids" },
+    { id: "light-academia-2", label: "Short curls" },
+    { id: "light-academia-3", label: "Soft waves" },
+    { id: "minimalist-1", label: "Low bun" },
+    { id: "minimalist-2", label: "Neat crop" },
+    { id: "minimalist-3", label: "Textured crop" },
+    { id: "punk-1", label: "Pink spikes" },
+    { id: "punk-2", label: "Mohawk" },
+    { id: "punk-3", label: "Slouch beanie" },
+    { id: "regency-1", label: "Tiara updo" },
+    { id: "regency-2", label: "Red curls" },
+    { id: "regency-3", label: "Crown" },
+    { id: "skater-1", label: "Messy bun" },
+    { id: "skater-2", label: "Backwards cap" },
+    { id: "skater-3", label: "Bucket hat" },
+    { id: "solarpunk-1", label: "Space buns" },
+    { id: "solarpunk-2", label: "Twists" },
+    { id: "solarpunk-3", label: "Braided top" },
+    { id: "surfer-1", label: "Beach waves" },
+    { id: "surfer-2", label: "Surfer shag" },
+    { id: "surfer-3", label: "Sun hat" },
+    { id: "varsity-1", label: "Sporty ponytail" },
+    { id: "varsity-2", label: "Headband curls" },
+    { id: "varsity-3", label: "Ball cap" },
+    { id: "vintage-1", label: "Victory rolls" },
+    { id: "vintage-2", label: "Feathered" },
+    { id: "vintage-3", label: "Headphones" },
+    { id: "witchcore-1", label: "Witch hat" },
+    { id: "witchcore-2", label: "Pointed hat" },
+    { id: "witchcore-3", label: "Star wizard hat" },
+    { id: "y2k-1", label: "Star pigtails" },
+    { id: "y2k-2", label: "Bleached spikes" },
+    { id: "y2k-3", label: "Pastel with stars" }
+  ];
   // Activity poses: each character is drawn studying, reading, cooking, asleep and doing its style's
   // wild card, at every outfit level (art/looks/<style>-<n>[-<level>]-<pose>.png). Styles appear in
   // poseArt as their art is added; until then activities play with the standing drawing.
@@ -138,7 +199,7 @@ const Progression = (() => {
   };
   // Styles whose characters have a back view (art/looks/<style>-<n>[-<level>]-back.png).
   const backArt = new Set([]);
-  const layeredLooks = new Set([]);
+  const layeredLooks = new Set(["artist", "dark-academia", "equestrian", "explorer", "farmer", "gamer", "goth", "hacker", "kawaii", "light-academia", "minimalist", "punk", "regency", "skater", "solarpunk", "surfer", "varsity", "vintage", "witchcore", "y2k"]);
   function setHair(data, hair) {
     if (hair !== "own" && !hairStyles.some(style => style.id === hair)) return false;
     const { hair: _old, ...rest } = design(data);

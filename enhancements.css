@@ -385,3 +385,10 @@ body.test-mode main { padding-top: 2.6rem; }
 .code-box { margin-top: 1rem; }
 .code-box summary { cursor: pointer; font-family: var(--pixel); font-size: 1.2rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Hair picker: many small tiles, the hair drawn at pixel size. */
+.tile-grid.hair-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: .4rem; }
+.hair-grid .tile { min-height: 0; padding: .35rem .2rem .3rem; }
+.hair-grid .tile img { width: 100%; height: 52px; object-fit: contain; image-rendering: pixelated; }
+.hair-grid .tile span { font-size: .72rem; line-height: 1.15; text-align: center; }
+.hair-grid .tile .tier-soon { height: 52px; display: grid; place-items: center; font-size: 1.4rem; }

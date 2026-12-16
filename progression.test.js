@@ -503,6 +503,11 @@ assert.throws(() => P.validateBackup({ ...stylist, design: { ...stylist.design, 
 P.hairStyles.pop();
 for (const style of P.hairStyles) assert(fs.existsSync(`art/hair/${style.id}.png`), "missing hair art " + style.id);
 for (const look of P.layeredLooks) for (const v of P.variants) assert(fs.existsSync(`art/looks/${look}-${v}-body.png`), `missing body ${look}-${v}`);
+// Every body and hairstyle has a head anchor (center x, top y, width) so any hair fits any body.
+const layers = JSON.parse(fs.readFileSync("art/layers.json", "utf8"));
+for (const look of P.layeredLooks) for (const v of P.variants) assert.equal(layers.bodies[`${look}-${v}-body`]?.length, 3, `anchor for ${look}-${v}`);
+for (const style of P.hairStyles) assert.equal(layers.hair[style.id]?.length, 3, "anchor for hair " + style.id);
+assert.equal(new Set(P.hairStyles.map(style => style.label)).size, P.hairStyles.length, "hairstyle names are unique");
 console.log("Hair checks passed.");
 
 // Back views for walking away from the viewer, style by style as the art exists.
