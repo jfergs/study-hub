@@ -156,7 +156,7 @@ assert.equal(P.buy(shopper, "skater", day1), true);
 assert.deepEqual(P.design(shopper), { look: "skater", variant: "3", pet: "robot", room: "room-cottagecore" }, "the character choice carries across styles");
 assert.equal(P.buy(shopper, "hacker", day1), true);
 for (const look of P.cosmetics.filter(item => item.slot === "look")) for (const v of P.variants) {
-  assert(fs.existsSync(`art/looks/${look.id}-${v}.png`), `missing art for ${look.id}-${v}`);
+  assert(fs.existsSync(P.art.character(look.id, v)), `missing art for ${look.id}-${v}`);
 }
 shopper.ledger.xp = { delta: 0, xp: P.levelStart(5), date: day1 };
 assert.equal(P.buy(shopper, "witchcore", day1), true);
@@ -176,7 +176,7 @@ assert(P.roomFurniture(shopper, "room-cottagecore").every(([, piece]) => piece.s
 assert(!P.furnish(shopper, "room-cottagecore", "cottagecore-lamp", day1), "already in the room");
 assert(P.furnish(shopper, "room-cottagecore", "goth-rose", day1), "styles mix and match");
 assert(!P.furnish(shopper, "room-light-academia", "planter", day1));
-for (const id of P.furnitureFor("room-cottagecore")) assert(fs.existsSync(`art/furniture/${id}.png`), "missing art for " + id);
+for (const id of P.furnitureFor("room-cottagecore")) assert(fs.existsSync(P.art.furniture(id)), "missing art for " + id);
 // Players can move furniture; positions are saved per room and kept on the floor.
 const roseSpot = P.roomFurniture(shopper, "room-cottagecore").find(([id]) => id === "goth-rose")[1];
 assert.equal(P.moveFurniture(shopper, "room-cottagecore", "goth-rose", .5, .5), true);
@@ -268,7 +268,7 @@ assert.equal(P.roomTier(builder, "room-cottagecore"), 3);
 assert.equal(P.upgradeRoom(builder, "room-cottagecore", day1), false, "tier 3 is the top");
 assert.equal(P.balance(builder), 320);
 for (const room of P.cosmetics.filter(item => item.slot === "room" && item.theme)) for (let tier = 1; tier <= 3; tier++) {
-  assert(fs.existsSync(`art/rooms/${room.theme}-${tier}.png`), `missing art for ${room.id} tier ${tier}`);
+  assert(fs.existsSync(P.art.room(room.theme, tier)), `missing art for ${room.id} tier ${tier}`);
 }
 
 // Version 2 profiles keep their rooms and furniture under the new room IDs.
@@ -390,13 +390,13 @@ console.log("Progression checks passed: levels, rewards, bonuses, shop, furnitur
 
 // Every themed piece has art, and every piece except rugs gives the character something to do.
 for (const [id, piece] of Object.entries(P.furniture).filter(([, piece]) => piece.theme)) {
-  assert(fs.existsSync(`art/furniture/${id}.png`), "missing furniture art " + id);
+  assert(fs.existsSync(P.art.furniture(id)), "missing furniture art " + id);
   if (!piece.floor) assert(RoomLife.activityFor(id, piece), "no activity for " + id);
 }
 
 // Every themed room has a matching award shelf.
 for (const room of P.cosmetics.filter(entry => entry.slot === "room" && entry.theme && entry.theme !== "cottagecore")) {
-  assert(fs.existsSync(`art/awards/shelf-${room.theme}.png`), "missing shelf for " + room.theme);
+  assert(fs.existsSync(P.art.shelf(room.theme)), "missing shelf for " + room.theme);
 }
 
 // Buying a redrawn room brings its starter kit; a starter piece bought before kits existed is refunded.
@@ -440,7 +440,7 @@ assert.equal(P.upgradeFurniture(lowLevel, "room-cottagecore", "cottagecore-desk"
 P.upgradeArt.delete("cottagecore-bed");
 P.upgradeArt.delete("cottagecore-desk");
 for (const id of hadPieceArt) P.upgradeArt.add(id);
-for (const id of P.upgradeArt) for (const level of [2, 3, 4]) assert(fs.existsSync(`art/furniture/${id}-${level}.png`), `missing upgrade art ${id}-${level}`);
+for (const id of P.upgradeArt) for (const level of [2, 3, 4]) assert(fs.existsSync(P.art.furniture(id, level)), `missing upgrade art ${id}-${level}`);
 
 // Rooms have a fourth size once its art exists, at player level 12.
 const mansion = P.fresh();
@@ -454,7 +454,7 @@ assert.equal(P.roomTier(mansion, "room-cottagecore"), 4);
 assert.equal(P.gridFor(mansion, "room-cottagecore"), 12);
 P.fourthTierArt.delete("cottagecore");
 if (hadTier4) P.fourthTierArt.add("cottagecore");
-for (const theme of P.fourthTierArt) assert(fs.existsSync(`art/rooms/${theme}-4.png`), "missing tier 4 art for " + theme);
+for (const theme of P.fourthTierArt) assert(fs.existsSync(P.art.room(theme, 4)), "missing tier 4 art for " + theme);
 for (const room of P.cosmetics.filter(entry => entry.slot === "room" && entry.theme)) assert.equal(room.tiers.length, 4, "four tier names for " + room.id);
 console.log("Starter kits, furniture upgrades, mix and match and tier 4 checks passed.");
 
@@ -477,11 +477,11 @@ P.outfitArt.delete("light-academia");
 assert.throws(() => P.readShare(dressedShare), /not valid/, "levels need art on the visitor's device too");
 if (hadOutfitArt) P.outfitArt.add("light-academia");
 for (const look of P.outfitArt) for (const v of P.variants) for (const level of [2, 3, 4]) {
-  assert(fs.existsSync(`art/looks/${look}-${v}-${level}-body.png`), `missing outfit body ${look}-${v}-${level}`);
+  assert(fs.existsSync(P.art.character(look, v, level, "body")), `missing outfit body ${look}-${v}-${level}`);
   if (P.layeredLooks.has(look)) assert(layers.bodies[`${look}-${v}-${level}-body`], `missing anchor ${look}-${v}-${level}`);
 }
 for (const look of P.outfitArt) for (const v of P.variants) for (const level of [2, 3, 4]) {
-  assert(fs.existsSync(`art/looks/${look}-${v}-${level}.png`), `missing outfit art ${look}-${v}-${level}`);
+  assert(fs.existsSync(P.art.character(look, v, level)), `missing outfit art ${look}-${v}-${level}`);
 }
 console.log("Outfit upgrade checks passed.");
 
@@ -497,7 +497,7 @@ assert.equal(P.upgradePet(petOwner, "owl", day1), false);
 assert.equal(P.readShare(JSON.parse(JSON.stringify(P.shareRoom(petOwner)))).petLevel, 4);
 P.petArt.delete("owl");
 if (hadPetArt) P.petArt.add("owl");
-for (const pet of P.petArt) for (const level of [2, 3, 4]) assert(fs.existsSync(`art/pets/${pet}-${level}.png`), `missing pet art ${pet}-${level}`);
+for (const pet of P.petArt) for (const level of [2, 3, 4]) assert(fs.existsSync(P.art.pet(pet, level)), `missing pet art ${pet}-${level}`);
 // Everything that upgrades has 4 levels in total: rooms, outfits, furniture and pets.
 for (const rules of [P.tierRules, P.outfitUpgrades, P.furnitureUpgrades, P.petUpgrades]) assert.deepEqual(Object.keys(rules), ["2", "3", "4"]);
 console.log("Pet upgrade checks passed.");
@@ -514,29 +514,43 @@ assert.equal(P.readShare(JSON.parse(JSON.stringify(P.shareRoom(stylist)))).hair,
 assert(P.setHair(stylist, "own"), "back to the original hair");
 assert.throws(() => P.validateBackup({ ...stylist, design: { ...stylist.design, hair: "nope" } }));
 P.hairStyles.pop();
-for (const style of P.hairStyles) assert(fs.existsSync(`art/hair/${style.id}.png`), "missing hair art " + style.id);
-for (const look of P.layeredLooks) for (const v of P.variants) assert(fs.existsSync(`art/looks/${look}-${v}-body.png`), `missing body ${look}-${v}`);
+for (const style of P.hairStyles) assert(fs.existsSync(P.art.hair(style.id)), "missing hair art " + style.id);
+for (const look of P.layeredLooks) for (const v of P.variants) assert(fs.existsSync(P.art.character(look, v, 1, "body")), `missing body ${look}-${v}`);
 // Every body and hairstyle has a head anchor (center x, top y, width) so any hair fits any body.
 for (const look of P.layeredLooks) for (const v of P.variants) assert.equal(layers.bodies[`${look}-${v}-body`]?.length, 3, `anchor for ${look}-${v}`);
 for (const style of P.hairStyles) assert.equal(layers.hair[style.id]?.length, 3, "anchor for hair " + style.id);
 assert.equal(new Set(P.hairStyles.map(style => style.label)).size, P.hairStyles.length, "hairstyle names are unique");
 console.log("Hair checks passed.");
 
+// Every art file on disk is one the app can name (no strays), and the folders follow Progression.art.
+const named = new Set();
+for (const look of P.cosmetics.filter(entry => entry.slot === "look")) for (const v of P.variants) for (const level of [1, 2, 3, 4])
+  for (const part of ["", "body", "back", ...P.poses]) named.add(P.art.character(look.id, v, level, part));
+for (const style of P.hairStyles) { named.add(P.art.hair(style.id)); named.add(P.art.hair(style.id, true)); }
+for (const id of Object.keys(P.furniture)) for (const level of [1, 2, 3, 4]) named.add(P.art.furniture(id, level));
+for (const room of P.cosmetics.filter(entry => entry.slot === "room")) for (const tier of [1, 2, 3, 4]) named.add(P.art.room(room.theme || room.id, tier));
+for (const pet of P.cosmetics.filter(entry => entry.slot === "pet")) for (const level of [1, 2, 3, 4]) named.add(P.art.pet(pet.id, level));
+for (const room of P.cosmetics.filter(entry => entry.slot === "room")) named.add(P.art.shelf(room.theme));
+const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]);
+const strays = ["characters", "hair", "furniture", "rooms", "pets"].flatMap(d => walk("art/" + d)).filter(f => f.endsWith(".png") && !named.has(f));
+assert.deepEqual(strays, [], "art files the app cannot reach");
+assert.deepEqual(fs.readdirSync("art/awards/shelves").map(f => "art/awards/shelves/" + f).filter(f => !named.has(f)), [], "stray shelves");
+
 // Back views for walking away from the viewer, style by style as the art exists.
 // They are hairless bodies (every outfit level) plus back hair layers; the app puts the hair on.
 for (const look of P.backArt) for (const v of P.variants) {
   for (const level of ["", "-2", "-3", "-4"]) {
-    assert(fs.existsSync(`art/looks/${look}-${v}${level}-body-back.png`), `missing back view ${look}-${v}${level}`);
+    assert(fs.existsSync(P.art.character(look, v, Number(level.slice(1) || 1), "back")), `missing back view ${look}-${v}${level}`);
     assert.equal(layers.bodies[`${look}-${v}${level}-body-back`]?.length, 3, `anchor for back view ${look}-${v}${level}`);
   }
-  assert(fs.existsSync(`art/hair/${look}-${v}-back.png`) && layers.hair[`${look}-${v}-back`], `missing back hair ${look}-${v}`);
+  assert(fs.existsSync(P.art.hair(`${look}-${v}`, true)) && layers.hair[`${look}-${v}-back`], `missing back hair ${look}-${v}`);
 }
 console.log("Back view checks passed.");
 
 // Every style has a wild card activity, and pose art (when added) covers all poses and outfit levels.
 for (const look of P.cosmetics.filter(entry => entry.slot === "look")) assert(P.wildCards[look.id]?.button, "wild card for " + look.id);
 for (const look of P.poseArt) for (const v of P.variants) for (const pose of P.poses) for (const level of ["", "-2", "-3", "-4"]) {
-  assert(fs.existsSync(`art/looks/${look}-${v}${level}-body-${pose}.png`), `missing pose ${look}-${v}${level}-${pose}`);
+  assert(fs.existsSync(P.art.character(look, v, Number(level.slice(1) || 1), pose)), `missing pose ${look}-${v}${level}-${pose}`);
   assert.equal(layers.bodies[`${look}-${v}${level}-body-${pose}`]?.length, 3, `anchor for pose ${look}-${v}${level}-${pose}`);
 }
 console.log("Activity pose checks passed.");

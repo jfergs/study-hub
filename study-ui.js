@@ -1,12 +1,16 @@
 const StudyUI = (() => {
   // Optional art sets. Turn one on once its files are in art/.
   const StudyArtManifest = { awards: true };
-  const roomArt = (roomId, tier) => roomId === "supreme-court" ? "art/supreme-court-three-quarter.png" :
-    `art/rooms/${Progression.item(roomId)?.theme || "cottagecore"}-${tier || 1}.png`;
+  const roomArt = (roomId, tier) => Progression.art.room(roomId === "supreme-court" ? roomId : Progression.item(roomId)?.theme, tier || 1);
   const powerIcons = { fifty: "focus-brew", hint: "memory-tonic", retry: "stamina-tea", swap: "espresso-elixir", book: "open-book" };
+  // Sprite keys ("look/<style>-<n>[-<level>]", "pet/<id>", "furniture/<id>") name art; Progression.art has the paths.
   const spritePath = key => {
     const [kind, id] = key.split("/");
-    return kind === "look" ? `art/looks/${id}.png` : kind === "pet" ? `art/pets/${id}.png` : `art/furniture/${id}.png`;
+    if (kind === "look") {
+      const [, look, variant, level] = id.match(/^(.+?)-([123])(?:-([234]))?$/);
+      return Progression.art.character(look, variant, Number(level || 1));
+    }
+    return kind === "pet" ? Progression.art.pet(id) : Progression.art.furniture(id);
   };
   // Upgraded outfits have their own art: <style>-<character>-<level>.png.
   const lookKey = (id, variant, level = 1) => "look/" + id + "-" + variant + (level > 1 ? "-" + level : "");
@@ -20,8 +24,8 @@ const StudyUI = (() => {
   fetch("art/layers.json").then(response => response.ok ? response.json() : null).then(data => { layers = data; }).catch(() => {});
   const composites = new Map();
   // view is "" for the front, "-back" for the back view, or "-<pose>" for an activity pose. Back views and
-  // poses exist only as hairless bodies (art/looks/<...>-body<view>.png); hair is always layered on, the
-  // character's own hairstyle unless another is picked. Back hair is art/hair/<id>-back.png; poses use the
+  // poses exist only as hairless bodies (art/characters/<style>/back/ and poses/); hair is always layered on,
+  // the character's own hairstyle unless another is picked. Back hair is art/hair/back/<id>.png; poses use the
   // front hair. The sleeping body lies with its head on the left: its anchor is measured on the body turned
   // upright (a quarter turn clockwise), so the hair goes on upright and the result turns back.
   function character(look, variant, level, hair, onload, view = "") {
@@ -29,7 +33,8 @@ const StudyUI = (() => {
     const front = () => image(spritePath(lookKey(look, variant, level)), onload);
     if (!view && !hair) return front();
     if (!layers || !Progression.layeredLooks.has(look)) return front();
-    const hairId = (hair || `${look}-${variant}`) + (view === "-back" ? "-back" : "");
+    const hairBase = hair || `${look}-${variant}`;
+    const hairId = hairBase + (view === "-back" ? "-back" : "");
     const bodyName = `${look}-${variant}${lv}-body${view}`;
     const bodyAnchor = layers.bodies?.[bodyName];
     const hairAnchor = layers.hair?.[hairId];
@@ -43,8 +48,8 @@ const StudyUI = (() => {
     const result = new Image();
     composites.set(key, result);
     if (onload) result.addEventListener("load", onload, { once: true });
-    const body = image(`art/looks/${bodyName}.png`);
-    const strands = image(`art/hair/${hairId}.png`);
+    const body = image(Progression.art.character(look, variant, level, view ? view.slice(1) : "body"));
+    const strands = image(Progression.art.hair(hairBase, view === "-back"));
     const sleeping = view === "-sleep";
     const build = () => {
       if (!(body.complete && body.naturalWidth && strands.complete && strands.naturalWidth)) return;
@@ -409,7 +414,7 @@ const StudyUI = (() => {
     const map = new Map();
     if (items.pet.id !== "no-pet") {
       const petLv = items.petLevel ?? Progression.petLevel(current, items.pet.id);
-      map.set("pet/" + items.pet.id, image(petLv > 1 ? `art/pets/${items.pet.id}-${petLv}.png` : spritePath("pet/" + items.pet.id), redraw));
+      map.set("pet/" + items.pet.id, image(Progression.art.pet(items.pet.id, petLv), redraw));
     }
     // The scene looks the character up by style and character; the art follows the outfit level.
     const outfit = items.outfit ?? Progression.lookLevel(current, items.look.id);
@@ -422,7 +427,7 @@ const StudyUI = (() => {
       map.set(lookKey(items.look.id, items.variant) + ":back", character(items.look.id, items.variant, outfit, hair === "own" ? undefined : hair, redraw, "-back"));
     }
     // Upgraded starter pieces use the art for their level.
-    for (const [id, piece] of furniture) map.set("furniture/" + id, image(piece.level > 1 ? `art/furniture/${id}-${piece.level}.png` : spritePath("furniture/" + id), redraw));
+    for (const [id, piece] of furniture) map.set("furniture/" + id, image(Progression.art.furniture(id, piece.level), redraw));
     return map;
   }
 
@@ -438,8 +443,8 @@ const StudyUI = (() => {
     if (StudyArtManifest.awards) {
       // Each room theme has its own shelf finish; the cottage keeps the original oak.
       const theme = items.room.theme;
-      art.set("award/shelf", image(theme && theme !== "cottagecore" ? `art/awards/shelf-${theme}.png` : "art/awards/shelf.png", redraw));
-      for (const [award] of awards) art.set("award/" + award, image(`art/awards/${award}.png`, redraw));
+      art.set("award/shelf", image(Progression.art.shelf(theme), redraw));
+      for (const [award] of awards) art.set("award/" + award, image(Progression.art.award(award), redraw));
     }
     return StudioArt.draw(canvas, items, background, { ...visit, tier, awards, furniture, closeup: visit.closeup, sprites: art });
   }
@@ -542,12 +547,12 @@ const StudyUI = (() => {
         <div class="tile-grid hair-grid" role="group" aria-label="Choose a hairstyle">
           <button type="button" class="tile" data-hair="own" aria-pressed="${!Progression.design(current).hair}"><span class="tier-soon" aria-hidden="true">★</span><span>Original</span></button>
           ${Progression.hairStyles.map(style => `<button type="button" class="tile" data-hair="${style.id}" aria-pressed="${Progression.design(current).hair === style.id}">
-            <img src="art/hair/${style.id}.png" alt=""><span>${esc(style.label)}</span></button>`).join("")}</div>` : ""}
+            <img src="${Progression.art.hair(style.id)}" alt=""><span>${esc(style.label)}</span></button>`).join("")}</div>` : ""}
       <h2 class="section-title">Pick your ${esc(items.look.label)} character</h2>
       ${variantPicker(items.look.id, items.variant)}
       <h2 class="section-title">Pets</h2>
       <div class="tile-grid">${owned("pet").map(tile).join("")}
-        <a class="tile tile-more" href="#shop/pets"><img src="art/pets/owl.png" alt=""><span>Adopt a pet</span><small>Shop</small></a></div>
+        <a class="tile tile-more" href="#shop/pets"><img src="${Progression.art.pet("owl")}" alt=""><span>Adopt a pet</span><small>Shop</small></a></div>
       <h2 class="section-title">Rooms</h2>
       <div class="tile-grid rooms">${owned("room").map(tile).join("")}
         <a class="tile tile-more" href="#shop/rooms"><img src="art/icons/coin-bag.png" alt=""><span>New rooms</span><small>Shop</small></a></div>
@@ -1142,7 +1147,7 @@ const StudyUI = (() => {
 
   function entryImage(entry) {
     if (entry.kind === "power") return `art/icons/${powerIcons[entry.id]}.png`;
-    if (entry.kind === "furniture") return `art/furniture/${entry.id}.png`;
+    if (entry.kind === "furniture") return Progression.art.furniture(entry.id);
     return thumb(entry);
   }
 

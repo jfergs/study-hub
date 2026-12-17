@@ -171,7 +171,7 @@ const Progression = (() => {
     { id: "y2k-3", label: "Pastel with stars" }
   ];
   // Activity poses: each character is drawn studying, reading, cooking, asleep and doing its style's
-  // wild card, at every outfit level (art/looks/<style>-<n>[-<level>]-<pose>.png). Styles appear in
+  // wild card, at every outfit level (art/characters/<style>/poses/; see art below). Styles appear in
   // poseArt as their art is added; until then activities play with the standing drawing.
   const poses = ["study", "read", "cook", "sleep", "wild"];
   const poseArt = new Set(["artist", "dark-academia", "equestrian", "explorer", "farmer", "gamer", "goth", "hacker", "kawaii", "light-academia", "minimalist", "punk", "regency", "skater", "solarpunk", "surfer", "varsity", "vintage", "witchcore", "y2k"]);
@@ -197,7 +197,7 @@ const Progression = (() => {
     solarpunk: { button: "Fly the solar drone", verb: "flew the solar drone" },
     regency: { button: "Take tea", verb: "took tea from fine china" }
   };
-  // Styles whose characters have a back view (art/looks/<style>-<n>[-<level>]-back.png).
+  // Styles whose characters have a back view (art/characters/<style>/back/).
   const backArt = new Set(["artist", "dark-academia", "equestrian", "explorer", "farmer", "gamer", "goth", "hacker", "kawaii", "light-academia", "minimalist", "punk", "regency", "skater", "solarpunk", "surfer", "varsity", "vintage", "witchcore", "y2k"]);
   const layeredLooks = new Set(["artist", "dark-academia", "equestrian", "explorer", "farmer", "gamer", "goth", "hacker", "kawaii", "light-academia", "minimalist", "punk", "regency", "skater", "solarpunk", "surfer", "varsity", "vintage", "witchcore", "y2k"]);
   function setHair(data, hair) {
@@ -907,7 +907,34 @@ const Progression = (() => {
       ...(data.world ? { world: data.world } : {}) };
   }
 
-  return { worldOpen, worldMark, collectReward, shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
+  // Every art file path is built here, so the folder layout lives in one place:
+  //   art/characters/<style>/<n>[-<level>].png          front, own hair (body/, back/, poses/<n>[-<level>]-<pose>.png)
+  //   art/hair/<id>.png, art/hair/back/<id>.png
+  //   art/furniture/<theme>/<piece>[-<level>].png      (furniture/classic/ for the four original pieces)
+  //   art/rooms/<theme>/<tier>.png, art/rooms/supreme-court.png
+  //   art/pets/<pet>[-<level>].png, art/awards/<id>.png, art/awards/shelves/<theme>.png, art/icons/<id>.png
+  const levelPart = level => level > 1 ? "-" + level : "";
+  const art = {
+    // part: "" (front), "body" (hairless front), "back" (hairless back) or a pose name ("study", "sleep", ...)
+    character: (look, variant, level = 1, part = "") => {
+      const name = `${variant}${levelPart(level)}`;
+      if (!part) return `art/characters/${look}/${name}.png`;
+      if (part === "body" || part === "back") return `art/characters/${look}/${part}/${name}.png`;
+      return `art/characters/${look}/poses/${name}-${part}.png`;
+    },
+    hair: (id, back = false) => `art/hair/${back ? "back/" : ""}${id}.png`,
+    furniture: (id, level = 1) => {
+      const theme = furniture[id]?.theme;
+      return theme ? `art/furniture/${theme}/${id.slice(theme.length + 1)}${levelPart(level)}.png` : `art/furniture/classic/${id}${levelPart(level)}.png`;
+    },
+    room: (theme, tier = 1) => theme === "supreme-court" ? "art/rooms/supreme-court.png" : `art/rooms/${theme || "cottagecore"}/${tier}.png`,
+    pet: (id, level = 1) => `art/pets/${id}${levelPart(level)}.png`,
+    award: id => `art/awards/${id}.png`,
+    shelf: theme => `art/awards/shelves/${theme || "cottagecore"}.png`,
+    icon: id => `art/icons/${id}.png`
+  };
+
+  return { art, worldOpen, worldMark, collectReward, shareRoom, readShare, awardKinds, fresh, upgrade, emptyModule, select, concept, migrate, assist, complete, buy, balance, cosmetics, item, design, variants, setVariant, furniture,
     furnish, furnitureFor, testCodeHash, testProfile, poses, poseArt, wildCards, backArt, hairStyles, layeredLooks, setHair, petUpgrades, petArt, petLevel, upgradePet, outfitUpgrades, outfitArt, lookLevel, upgradeOutfit, startersFor, starterRole, pieceLevel, upgradeFurniture, furnitureUpgrades, canLevel, upgradeArt, fourthTierArt, maxTier, roomFurniture, moveFurniture, flipFurniture, facing, flippedAt: flipped, freeCell, footprint, gridFor, gridSize, capacity, roomTier, upgradeRoom, tierRules, rules, validateBackup, powerups, purchasePower, usePower, player, levelStart, levelFor, dayKey, modes };
 })();
 if (typeof module !== "undefined") module.exports = Progression;
