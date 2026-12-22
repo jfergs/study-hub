@@ -5,6 +5,31 @@
    Art is optional: a place without art is drawn with its palette until Gemini art is added. */
 window.STUDY_WORLD = {
   start: "town-square",
+  // Mini-games a townsperson can start (quest.to "game:<id>"). Passing a round once earns its hidden ribbon item.
+  games: {
+    "who-decides": {
+      title: "Who Decides?",
+      intro: "Which level of government is in charge?",
+      round: 5, pass: 4, reward: "who-decides-ribbon",
+      choices: { federal: "Federal", state: "State", local: "Local", both: "Both federal and state" },
+      cards: [
+        { text: "Printing money", answer: "federal", why: "The Constitution gives Congress the power to coin money. It’s a delegated power." },
+        { text: "Declaring war", answer: "federal", why: "Only Congress can declare war. Defense is a delegated power of the national government." },
+        { text: "Making a treaty with another country", answer: "federal", why: "The President makes treaties and the Senate approves them. States can’t make treaties." },
+        { text: "Delivering the mail", answer: "federal", why: "The Constitution lets Congress set up post offices, so the Postal Service is federal." },
+        { text: "Issuing driver’s licenses", answer: "state", why: "Driving rules and licenses are a reserved power of the states." },
+        { text: "Setting the rules for getting married", answer: "state", why: "Marriage licenses come from the states, a reserved power." },
+        { text: "Running elections and polling places", answer: "state", why: "States run elections, with help from their counties and towns." },
+        { text: "Creating towns, cities and counties", answer: "state", why: "Local governments get their powers from their state." },
+        { text: "Fixing a pothole on your street", answer: "local", why: "Town and city streets are taken care of by local government." },
+        { text: "Running the town fire department", answer: "local", why: "Fire departments are usually run by towns, cities or counties." },
+        { text: "Picking up trash and recycling", answer: "local", why: "Trash pickup is a local service paid for by the town." },
+        { text: "Collecting taxes", answer: "both", why: "Both the national and state governments can tax. Shared powers are called concurrent powers." },
+        { text: "Having courts to settle disputes", answer: "both", why: "There are federal courts and state courts. Courts are a concurrent power." },
+        { text: "Borrowing money", answer: "both", why: "Both the national and state governments can borrow money, a concurrent power." }
+      ]
+    }
+  },
   places: {
     "town-square": {
       name: "Town Square",
@@ -22,14 +47,29 @@ window.STUDY_WORLD = {
       ],
       people: [
         { id: "mayor", name: "Mayor Pemberton", look: "regency", variant: "2", s: .5, t: .38,
-          lines: ["Welcome to Civic Town! Every building here helps you learn something.",
+          lines: ["Welcome to Civic Town! I’m the mayor, the head of our local government.",
+            "Our town council and I take care of local things: parks, trash pickup, the fire station and fixing streets.",
             "The Quest Board has your campaign. Clear chapters and new parts of town open up."] },
+        { id: "clerk", name: "Clerk Ada", look: "light-academia", variant: "1", s: .62, t: .3,
+          lines: ["I work at Town Hall. People ask me all day who is in charge of what!",
+            "In the United States, power is shared between the national (federal) government, the states, and local towns and cities. That sharing is called federalism.",
+            "Think you can sort it out? Let’s play Who Decides?"],
+          quest: { label: "Play Who Decides?", to: "game:who-decides" } },
+        { id: "postmaster", name: "Postmaster Okoro", look: "vintage", variant: "3", s: .78, t: .52,
+          lines: ["The Post Office is part of the federal government. The Constitution gives Congress the power to set up post offices.",
+            "Powers the Constitution gives to the national government are called delegated powers: printing money, making treaties, running the mail, declaring war."] },
+        { id: "capitol-aide", name: "Capitol aide Reyes", look: "varsity", variant: "2", s: .2, t: .42,
+          lines: ["I just came from the State Capitol. States have their own governments, with a governor and a legislature.",
+            "The Tenth Amendment says powers not given to the national government are reserved to the states or the people.",
+            "That’s why states issue driver’s licenses, run elections and set up schools and local governments."] },
         { id: "librarian", name: "Librarian Juniper", look: "vintage", variant: "1", s: .32, t: .58,
           lines: ["Psst! Want a quick challenge? Today’s Daily Quest has five review questions.",
             "Answer them all and you’ll earn credits for the Shop."],
           quest: { label: "Start the Daily Quest", to: "quest" } }
       ],
       items: [
+        { id: "who-decides-ribbon", name: "Who Decides? ribbon", icon: "study-guide", s: .5, t: .5, hidden: true,
+          fact: "Federalism divides power. Delegated powers belong to the national government, reserved powers to the states (Tenth Amendment), and concurrent powers, like taxing and having courts, are shared by both." },
         { id: "constitution-card", name: "Constitution card", icon: "notebook", s: .68, t: .7,
           fact: "The U.S. Constitution was signed on September 17, 1787, in Philadelphia. Its first three words are “We the People.”" }
       ]
@@ -45,7 +85,7 @@ window.STUDY_WORLD = {
       backdrop: "#a9d8de",
       floor: {back:  [0.5087,  0.0285],  right:  [0.9954,  0.4523],  left:  [0.0134,  0.3765]},
       unit: .045,
-      zoom: 3,
+      zoom: 2.2,
       walk: [[.02, .78, .02, .96], [.78, .93, .33, .5]],
       start: { s: .5, t: .46 },
       lots: [

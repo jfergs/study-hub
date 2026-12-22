@@ -17,6 +17,25 @@ const StudioArt = (() => {
   // Bigger rooms (higher tiers) show more floor, so people and furniture look smaller in them.
   const tierScale = { 1: .3, 2: .26, 3: .22, 4: .19 };
   const hits = new WeakMap();
+  const fades = new Map();   // building id -> current opacity
+  // A quarter-size copy of an image's opacity, to tell whether a point is on the building or in its empty corners.
+  const masks = new WeakMap();
+  function solidAt(image, fx, fy) {
+    if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return false;
+    let mask = masks.get(image);
+    if (!mask) {
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(image.naturalWidth / 4));
+      c.height = Math.max(1, Math.round(image.naturalHeight / 4));
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(image, 0, 0, c.width, c.height);
+      try { mask = { w: c.width, h: c.height, data: g.getImageData(0, 0, c.width, c.height).data }; } catch { mask = { w: 0 }; }
+      masks.set(image, mask);
+    }
+    if (!mask.w) return true;
+    const i = (Math.min(mask.h - 1, Math.floor(fy * mask.h)) * mask.w + Math.min(mask.w - 1, Math.floor(fx * mask.w))) * 4 + 3;
+    return mask.data[i] > 40;
+  }
   // A district scene (place.scene) has its own floor corners and walkable areas, and people are sized
   // to its houses: place.unit is one house unit as a fraction of the floor.
   function layout(roomId, image, tier = 1, shell = false, place = null) {
@@ -524,10 +543,17 @@ const StudioArt = (() => {
     // Someone stands in front of a building when they are past its footprint toward the viewer on either floor axis.
     const inFront = (p, rect) => !rect || p.s >= rect[1] || p.t >= rect[3];
     // A house in front of the player turns see-through, so nobody gets lost behind a building.
-    const seeThrough = (x, y, w, h, rect, paint) => {
-      const hidden = !inFront(position, rect) && px > x + w * .22 && px < x + w * .78 && py - height * .5 > y + h * .05 && py - height * .5 < y + h;
+    // The fade eases in and out, and starts a little before the player is fully behind the building.
+    const now = performance.now(), dt = Math.min(.1, (now - (fades.last || now)) / 1000);
+    fades.last = now;
+    const seeThrough = (id, image, x, y, w, h, rect, paint) => {
+      // Behind the footprint, and the building's own pixels cover the player's feet, middle or head.
+      const behind = !inFront(position, rect) && [.15, .5, .85].some(f => solidAt(image, (px - x) / w, (py - height * f - y) / h));
+      const alpha = fades.get(id) ?? 1;
+      const next = alpha + ((behind ? .35 : 1) - alpha) * Math.min(1, dt * 5);
+      fades.set(id, next);
       ctx.save();
-      if (hidden) ctx.globalAlpha = .45;
+      ctx.globalAlpha = next;
       paint();
       ctx.restore();
     };
@@ -541,7 +567,7 @@ const StudioArt = (() => {
         const [, frontY] = toScreen(frame, { s: extra.s + extra.W * extra.unit, t: extra.t + extra.D * extra.unit });
         const iw = extra.image.naturalWidth * k, ih = extra.image.naturalHeight * k;
         const x0 = ex - extra.origin[0] * k, y0 = ey - extra.origin[1] * k;
-        scenery.push({ y: frontY, rect: extra.rect, paint: () => seeThrough(x0, y0, iw, ih, extra.rect, () => ctx.drawImage(extra.image, x0, y0, iw, ih)) });
+        scenery.push({ y: frontY, rect: extra.rect, paint: () => seeThrough(extra.id, extra.image, x0, y0, iw, ih, extra.rect, () => ctx.drawImage(extra.image, x0, y0, iw, ih)) });
       }
       if (extra.kind === "home" && ready(extra.image)) {
         // A drawn home exterior standing on its lot (s, t is the lot's center, size its half-width on the floor).
@@ -549,7 +575,7 @@ const StudioArt = (() => {
         const [rx] = toScreen(frame, { s: extra.s + extra.size, t: extra.t - extra.size });
         const [fx, fy] = toScreen(frame, { s: extra.s + extra.size, t: extra.t + extra.size });
         const iw = (rx - lx) * extra.scale, ih = iw * extra.image.naturalHeight / extra.image.naturalWidth;
-        scenery.push({ y: fy, rect: extra.rect, paint: () => seeThrough(fx - iw / 2, fy - ih * .97, iw, ih, extra.rect, () => ctx.drawImage(extra.image, fx - iw / 2, fy - ih * .97, iw, ih)) });
+        scenery.push({ y: fy, rect: extra.rect, paint: () => seeThrough(extra.id, extra.image, fx - iw / 2, fy - ih * .97, iw, ih, extra.rect, () => ctx.drawImage(extra.image, fx - iw / 2, fy - ih * .97, iw, ih)) });
       }
       if (extra.kind === "sign") scenery.push({ y: ey, at: spot, paint: () => signpost(ctx, ex, ey, eh, extra, sprites.get("sign/" + extra.icon), visit.focus === extra.id) });
       if (extra.kind === "item") scenery.push({ y: ey, at: spot, paint: () => collectible(ctx, ex, ey, eh, sprites.get("icon/" + extra.icon), visit.focus === extra.id) });
@@ -576,8 +602,39 @@ const StudioArt = (() => {
     scenery.sort((a, b) => a.rect && b.at ? (inFront(b.at, a.rect) ? -1 : 1) : b.rect && a.at ? (inFront(a.at, b.rect) ? 1 : -1) : a.y - b.y)
       .forEach(entry => entry.paint());
     if (visit.emote) bubble(ctx, px, py - height * (1.02 + motion.lift * -.5) - motion.bob * height, height, visit.emote, sprites);
+    // District minimap in the top-right corner: the whole ground, the buildings, people, and the view.
+    let minimap = null;
+    if (camera && ready(background)) {
+      const b = frame.box, mw = 30, mh = mw * b.h / b.w, mx = UNITS.w - mw - 2, my = 2, k = mw / b.w;
+      const to = ([x, y]) => [mx + (x - b.x) * k, my + (y - b.y) * k];
+      ctx.setTransform(canvas.width / UNITS.w, 0, 0, canvas.height / UNITS.h, 0, 0);
+      ctx.save();
+      ctx.fillStyle = "rgba(36, 22, 14, .55)";
+      ctx.beginPath(); ctx.roundRect(mx - 1, my - 1, mw + 2, mh + 2, 1.5); ctx.fill();
+      ctx.drawImage(background, mx, my, mw, mh);
+      for (const extra of visit.extras || []) {
+        if (!extra.rect) continue;
+        const [s0, s1, t0, t1] = extra.rect;
+        ctx.fillStyle = extra.kind === "home" || extra.id === "house-home" ? "#f2c14e" : "rgba(255, 250, 240, .85)";
+        ctx.beginPath();
+        [[s0, t0], [s1, t0], [s1, t1], [s0, t1]].forEach(([s, t], i) => { const [x, y] = to(toScreen(frame, { s, t })); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+        ctx.closePath(); ctx.fill();
+      }
+      for (const extra of visit.extras || []) if (extra.kind === "npc") {
+        const [x, y] = to(toScreen(frame, extra));
+        ctx.fillStyle = "#6fb6e8"; ctx.fillRect(x - .5, y - .5, 1, 1);
+      }
+      const half = [UNITS.w / camera.zoom / 2 * k, UNITS.h / camera.zoom / 2 * k], [cx, cy] = to([camera.cx, camera.cy]);
+      ctx.strokeStyle = "rgba(255, 255, 255, .9)"; ctx.lineWidth = .3;
+      ctx.strokeRect(cx - half[0], cy - half[1], half[0] * 2, half[1] * 2);
+      const [dx, dy] = to([px, py]);
+      ctx.fillStyle = "#e0556a"; ctx.strokeStyle = "#fff"; ctx.lineWidth = .35;
+      ctx.beginPath(); ctx.arc(dx, dy, 1.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      minimap = { x: mx, y: my, w: mw, h: mh, k, box: b };
+    }
     // Remember where furniture was drawn so taps can pick it up (front-most first, rugs last).
-    hits.set(canvas, { boxes: boxes.sort((a, b) => Number(a.floor || 0) - Number(b.floor || 0) || (b.y + b.h) - (a.y + a.h)), closeup: !!visit.closeup, camera });
+    hits.set(canvas, { boxes: boxes.sort((a, b) => Number(a.floor || 0) - Number(b.floor || 0) || (b.y + b.h) - (a.y + a.h)), closeup: !!visit.closeup, camera, minimap });
     return true;
   }
   function hitTest(canvas, x, y) {
@@ -586,6 +643,12 @@ const StudioArt = (() => {
     return record.boxes.find(box => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)?.id || null;
   }
 
+  // A tap on the minimap, in scene units (or null when the tap is elsewhere).
+  function minimapAt(canvas, x, y) {
+    const m = hits.get(canvas)?.minimap;
+    if (!m || x < m.x || x > m.x + m.w || y < m.y || y > m.y + m.h) return null;
+    return [m.box.x + (x - m.x) / m.k, m.box.y + (y - m.y) / m.k];
+  }
   // Canvas units of a tap back to scene units, undoing the follow camera.
   function unproject(canvas, x, y) {
     const camera = hits.get(canvas)?.camera;
@@ -607,5 +670,5 @@ const StudioArt = (() => {
     return true;
   }
 
-  return { draw, portrait, layout, hitTest, unproject, toScreen, toFloor, step, clamp, clampTo, clampFor, onFloor, figureHeight, UNITS };
+  return { draw, portrait, layout, hitTest, unproject, minimapAt, toScreen, toFloor, step, clamp, clampTo, clampFor, onFloor, figureHeight, UNITS };
 })();

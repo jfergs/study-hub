@@ -1012,7 +1012,7 @@ const StudyUI = (() => {
         ...place.doors.map(door => ({ kind: "door", id: door.id, s: door.s, t: door.t, entry: door })),
         ...homeDoors.map(door => ({ kind: "door", id: door.id, s: door.s, t: door.t, entry: door })),
         ...townsfolk.map(({ person, npc }) => ({ kind: "npc", id: person.id, s: npc.position.s, t: npc.position.t, entry: person })),
-        ...place.items.filter(item => !current.world?.collected?.[item.id]).map(item => ({ kind: "item", id: item.id, s: item.s, t: item.t, entry: item }))
+        ...place.items.filter(item => !item.hidden && !current.world?.collected?.[item.id]).map(item => ({ kind: "item", id: item.id, s: item.s, t: item.t, entry: item }))
       ];
     }
     function nearest() {
@@ -1033,7 +1033,7 @@ const StudyUI = (() => {
       const extras = [
         ...place.doors.map(door => ({ kind: "sign", id: door.id, s: door.s, t: door.t, label: door.label, icon: door.sign, locked: !isOpen(door) })),
         ...houses.map(house => house.extra),
-        ...place.items.filter(item => !current.world?.collected?.[item.id]).map(item => ({ kind: "item", id: item.id, s: item.s, t: item.t, icon: item.icon })),
+        ...place.items.filter(item => !item.hidden && !current.world?.collected?.[item.id]).map(item => ({ kind: "item", id: item.id, s: item.s, t: item.t, icon: item.icon })),
         ...townsfolk.map(({ person, npc }) => ({ kind: "npc", id: person.id, name: person.name, look: person.look, variant: person.variant,
           s: npc.position.s, t: npc.position.t, facing: npc.facing, motion: npc.motion, emote: npc.emote }))
       ];
@@ -1052,18 +1052,66 @@ const StudyUI = (() => {
       dialog.hidden = false;
       dialog.innerHTML = `<canvas class="portrait" width="72" height="72" aria-hidden="true"></canvas>
         <div><strong>${esc(person.name)}</strong><p>${esc(person.lines[index])}</p>
-        <div class="actions">${last && person.quest ? `<a class="button" href="${worldLink(person.quest.to)}">${esc(person.quest.label)}</a>` : ""}
+        <div class="actions">${last && person.quest ? (person.quest.to.startsWith("game:") ? `<button id="dialog-game">${esc(person.quest.label)}</button>`
+          : `<a class="button" href="${worldLink(person.quest.to)}">${esc(person.quest.label)}</a>`) : ""}
           <button class="${last && person.quest ? "secondary" : ""}" id="dialog-next">${last ? "Bye!" : "Next"}</button></div></div>`;
       const face = image(spritePath(lookKey(person.look, person.variant)), () => StudioArt.portrait(dialog.querySelector("canvas"), face));
       StudioArt.portrait(dialog.querySelector("canvas"), face);
       const npc = townsfolk.find(entry => entry.person === person)?.npc;
       if (npc) npc.emote = { icon: "exclaim", start: performance.now() };
+      const game = dialog.querySelector("#dialog-game");
+      if (game) game.onclick = () => { if (npc) npc.emote = null; talking = null; play(person, person.quest.to.slice(5)); };
       dialog.querySelector("#dialog-next").onclick = () => {
         if (last) { dialog.hidden = true; talking = null; if (npc) npc.emote = null; }
         else say(person, index + 1);
       };
       dialog.querySelector("#dialog-next").focus({ preventScroll: true });
       dialog.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    // A townsperson's sorting game: a short round of cards, each answered with one of the game's choices and explained.
+    function play(person, gameId) {
+      const game = window.STUDY_WORLD.games?.[gameId];
+      if (!game) return;
+      const deck = [...game.cards].sort(() => Math.random() - .5).slice(0, game.round);
+      let index = 0, right = 0;
+      const ask = () => {
+        const card = deck[index];
+        dialog.hidden = false;
+        dialog.innerHTML = `<div class="sort-game"><strong>${esc(game.title)}</strong>
+          <p class="muted">${esc(game.intro)} · ${index + 1} of ${deck.length}</p>
+          <p class="sort-card">${esc(card.text)}</p>
+          <div class="sort-choices">${Object.entries(game.choices).map(([id, label]) => `<button class="secondary" data-choice="${id}">${esc(label)}</button>`).join("")}</div>
+          <div class="sort-why" hidden></div></div>`;
+        dialog.querySelectorAll("[data-choice]").forEach(button => button.onclick = () => {
+          const good = button.dataset.choice === card.answer;
+          if (good) right++;
+          dialog.querySelectorAll("[data-choice]").forEach(other => {
+            other.disabled = true;
+            if (other.dataset.choice === card.answer) other.classList.add("correct");
+          });
+          if (!good) button.classList.add("wrong");
+          const why = dialog.querySelector(".sort-why");
+          why.hidden = false;
+          why.innerHTML = `<p class="${good ? "good" : ""}"><b>${good ? "Right!" : "Not quite: " + esc(game.choices[card.answer]) + "."}</b> ${esc(card.why)}</p>
+            <div class="actions"><button id="sort-next">${index + 1 < deck.length ? "Next" : "See score"}</button></div>`;
+          const next = why.querySelector("#sort-next");
+          next.onclick = () => { index++; index < deck.length ? ask() : finish(); };
+          next.focus({ preventScroll: true });
+        });
+        dialog.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      };
+      const finish = async () => {
+        const passed = right >= game.pass;
+        const reward = place.items.find(item => item.id === game.reward) || Object.values(window.STUDY_WORLD.places).flatMap(p => p.items).find(item => item.id === game.reward);
+        let earned = false;
+        if (passed && reward && !current.world?.collected?.[reward.id]) {
+          try { await update(data => { earned = Progression.worldMark(data, "collected", reward.id, now()); }); } catch (error) { warning(error); }
+        }
+        note(`${right} of ${deck.length} right`, passed ? `Great sorting! ${person.name} says you really know who decides.` :
+          `Nice try! Talk to ${person.name} to play again. The townsfolk around the square can help.`,
+          earned ? `<p class="good">You earned the ${esc(reward.name)}! +${Progression.collectReward.credits} credits · +${Progression.collectReward.xp} XP · Added to your collection book.</p>` : "");
+      };
+      ask();
     }
     function note(title, text, extra = "") {
       dialog.hidden = false;
@@ -1102,8 +1150,16 @@ const StudyUI = (() => {
     });
     canvas.onclick = event => {
       const bounds = canvas.getBoundingClientRect();
-      const [x, y] = StudioArt.unproject(canvas, (event.clientX - bounds.left) / bounds.width * StudioArt.UNITS.w,
-        (event.clientY - bounds.top) / bounds.height * StudioArt.UNITS.h);
+      const rawX = (event.clientX - bounds.left) / bounds.width * StudioArt.UNITS.w;
+      const rawY = (event.clientY - bounds.top) / bounds.height * StudioArt.UNITS.h;
+      // A tap on the minimap walks there.
+      const mapped = StudioArt.minimapAt(canvas, rawX, rawY);
+      if (mapped) {
+        const spot = StudioArt.toFloor(frame(), mapped[0], mapped[1]);
+        if (StudioArt.onFloor(spot)) life.goTo(spot);
+        return;
+      }
+      const [x, y] = StudioArt.unproject(canvas, rawX, rawY);
       // Tapping a sign, person or sparkle walks up to it; tapping the ground walks there.
       const reach = district ? 9 / place.zoom : 9, near = district ? .02 : .08;
       const hit = targets().map(target => {
