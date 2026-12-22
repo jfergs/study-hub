@@ -35,7 +35,9 @@ const RoomLife = (() => {
   const random = (min, max) => min + Math.random() * (max - min);
 
   // Options: autonomous (default true) lets the character roam on its own; home + radius keep it near one spot.
-  function create({ visit, pieces, frame, clamp, toScreen, onDone, autonomous = true, home = null, radius = .12 }) {
+  // pace scales walking speed (district scenes are larger than a room); blocked(p) marks ground nobody may step on
+  // (houses): a walker slides along it, or stops when it can't.
+  function create({ visit, pieces, frame, clamp, toScreen, onDone, autonomous = true, home = null, radius = .12, pace = 1, blocked = null }) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const state = { mode: "idle", timer: random(1, 2.5), target: null, piece: null, last: null, manualUntil: 0,
       phase: 0, glance: random(2, 4), paused: false };
@@ -59,6 +61,7 @@ const RoomLife = (() => {
     }
     function goTo(target, { manual = false, piece = null } = {}) {
       state.mode = "walk";
+      state.walked = 0;
       state.target = clamp(target);
       state.piece = piece;
       state.manual = manual;
@@ -116,16 +119,24 @@ const RoomLife = (() => {
       dt = Math.min(dt, .05);
       state.phase += dt;
       if (state.mode === "walk") {
-        const speed = state.manual ? .55 : .32;
+        const speed = (state.manual ? .55 : .32) * pace;
         const gap = near(visit.position, state.target);
         if (gap < .01) {
-          visit.position = { ...state.target };
+          if (!blocked?.(state.target)) visit.position = { ...state.target };
           if (state.piece) startActivity();
           else { state.mode = "idle"; state.timer = random(2, 5); }
         } else {
           const stepSize = Math.min(gap, speed * dt);
-          visit.position = { s: visit.position.s + (state.target.s - visit.position.s) / gap * stepSize,
-            t: visit.position.t + (state.target.t - visit.position.t) / gap * stepSize };
+          const p = visit.position, ds = (state.target.s - p.s) / gap * stepSize, dt2 = (state.target.t - p.t) / gap * stepSize;
+          const tries = [{ s: p.s + ds, t: p.t + dt2 }];
+          if (blocked) {
+            if (Math.abs(ds) > 1e-6) tries.push({ s: p.s + Math.sign(ds) * stepSize, t: p.t });
+            if (Math.abs(dt2) > 1e-6) tries.push({ s: p.s, t: p.t + Math.sign(dt2) * stepSize });
+          }
+          const next = blocked?.(p) ? tries[0] : tries.find(q => !blocked?.(q));
+          state.walked = (state.walked || 0) + dt;
+          if (next && state.walked < 12) visit.position = next;
+          else { state.mode = "idle"; state.timer = random(1, 3); }
         }
       } else {
         state.timer -= dt;

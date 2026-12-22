@@ -937,23 +937,80 @@ const StudyUI = (() => {
     const canvas = scene.querySelector("canvas");
     const interact = app.querySelector("#room-interact");
     const dialog = app.querySelector("#town-dialog");
-    const frame = () => StudioArt.layout(items.room.id, null, 3, true);
-    const visit = { position: { s: .55, t: .82 }, facing: "right", tier: 3 };
-    const life = RoomLife.create({ visit, pieces: () => [], frame, clamp: StudioArt.clamp, toScreen: StudioArt.toScreen, autonomous: false });
+    // District scenes (place.scene) have drawn ground, house lots, your home and generated neighbors.
+    const district = place.scene && window.STUDY_TOWN?.[place.scene];
+    const ground = district ? image(`art/town/${place.scene}/ground.png`) : null;
+    const frame = () => StudioArt.layout(items.room.id, ground, 3, true, district ? place : null);
+    const clamp = district ? p => StudioArt.clampTo(place.walk, p) : StudioArt.clamp;
+    const houses = [];   // drawn houses: { extra, rect: [s0, s1, t0, t1] }
+    const blocked = p => houses.some(({ rect: [s0, s1, t0, t1] }) => p.s > s0 && p.s < s1 && p.t > t0 && p.t < t1);
+    const walker = { pieces: () => [], frame, clamp, toScreen: StudioArt.toScreen, pace: district ? .35 : 1, blocked: district ? blocked : null };
+    const visit = { position: { ...(place.start || { s: .55, t: .82 }) }, facing: "right", tier: 3 };
+    const life = RoomLife.create({ visit, ...walker, autonomous: false });
     const townsfolk = place.people.map(person => {
       const npc = { position: { s: person.s, t: person.t }, facing: "left", pet: null };
-      return { person, npc, life: RoomLife.create({ visit: npc, pieces: () => [], frame, clamp: StudioArt.clamp,
-        toScreen: StudioArt.toScreen, home: { s: person.s, t: person.t }, radius: .05 }) };
+      return { person, npc, life: RoomLife.create({ visit: npc, ...walker, home: { s: person.s, t: person.t }, radius: .05 }) };
     });
     const art = sprites(items, [], () => {});
     for (const { person } of townsfolk) art.set(`look/${person.look}-${person.variant}`, image(spritePath(lookKey(person.look, person.variant))));
+    const homeDoors = [];
+    if (district) {
+      const load = path => new Promise((resolve, reject) => {
+        const picture = image(path);
+        if (picture.complete && picture.naturalWidth) resolve(picture);
+        else { picture.addEventListener("load", () => resolve(picture), { once: true }); picture.addEventListener("error", reject, { once: true }); }
+      });
+      const roomId = Progression.design(current).room;
+      const theme = Progression.item(roomId)?.theme;
+      const livesHere = district.styles.includes(theme);
+      const looks = [...Progression.layeredLooks];
+      const seed = TownHouses.deviceSeed();
+      place.lots.forEach((lot, index) => {
+        if (livesHere && index === place.lots.length - 1) {
+          // Your home: its drawn exterior at your room's size, or one built from the kit until that art exists.
+          const tier = Progression.roomTier(current, roomId);
+          const size = .1, scale = [1, 1.12, 1.24, 1.36][tier - 1] || 1, reach = size * scale * .9;
+          const door = { id: "home-door", label: "Your home", to: "#profile", s: lot.s, t: lot.t + reach + .03, sign: "room" };
+          homeDoors.push(door);
+          const rect = [lot.s - reach, lot.s + reach, lot.t - reach, lot.t + reach];
+          if (district.exteriors?.includes(theme)) {
+            houses.push({ rect, extra: { kind: "home", id: "home", s: lot.s, t: lot.t, size, scale, rect,
+              image: image(`art/town/homes/${theme}-${tier}.png`) } });
+          } else {
+            TownHouses.house(district, "home/" + theme, load).then(built => addHouse(lot, built, "home")).catch(() => {});
+          }
+          return;
+        }
+        TownHouses.house(district, `${seed}/${place.scene}/${lot.id}`, load).then(built => {
+          const rect = addHouse(lot, built, lot.id);
+          const who = TownHouses.person(district, `${seed}/${lot.id}`, looks);
+          const variant = who.level > 1 ? `${who.variant}-${who.level}` : who.variant;
+          // Neighbors hang around in front of their own door.
+          const spot = { s: (rect[0] + rect[1]) / 2, t: rect[3] + .05 };
+          const person = { id: "nb-" + lot.id, name: who.name, look: who.look, variant, lines: who.lines, s: spot.s, t: spot.t };
+          art.set(`look/${who.look}-${variant}`, image(spritePath(`look/${who.look}-${variant}`)));
+          const npc = { position: clamp(spot), facing: "left", pet: null };
+          townsfolk.push({ person, npc, life: RoomLife.create({ visit: npc, ...walker, home: spot, radius: .06 }) });
+        }).catch(() => {});
+      });
+      function addHouse(lot, built, id) {
+        const u = place.unit;
+        const s0 = lot.s - built.W * u / 2, t0 = lot.t - built.D * u / 2;
+        const rect = [s0, s0 + built.W * u, t0, t0 + built.D * u];
+        houses.push({ rect, extra: { kind: "house", id: "house-" + id, s: s0, t: t0, unit: u, rect, ...built } });
+        if (id === "home") homeDoors[0].t = rect[3] + .03;
+        return rect;
+      }
+    }
     for (const door of place.doors) art.set("sign/" + door.sign, image(`icons/nav-${door.sign}.svg`));
     for (const item of place.items) art.set("icon/" + item.icon, image(`art/icons/${item.icon}.png`));
+    art.set("sign/room", image("icons/nav-room.svg"));
     const isOpen = door => Progression.worldOpen(current, door.unlock, guideId);
     let focus = null;
     function targets() {
       return [
         ...place.doors.map(door => ({ kind: "door", id: door.id, s: door.s, t: door.t, entry: door })),
+        ...homeDoors.map(door => ({ kind: "door", id: door.id, s: door.s, t: door.t, entry: door })),
         ...townsfolk.map(({ person, npc }) => ({ kind: "npc", id: person.id, s: npc.position.s, t: npc.position.t, entry: person })),
         ...place.items.filter(item => !current.world?.collected?.[item.id]).map(item => ({ kind: "item", id: item.id, s: item.s, t: item.t, entry: item }))
       ];
@@ -962,7 +1019,7 @@ const StudyUI = (() => {
       let best = null;
       for (const target of targets()) {
         const distance = Math.hypot(target.s - visit.position.s, target.t - visit.position.t);
-        if (distance < .2 && (!best || distance < best.distance)) best = { ...target, distance };
+        if (distance < (district ? .07 : .2) && (!best || distance < best.distance)) best = { ...target, distance };
       }
       return best;
     }
@@ -975,11 +1032,12 @@ const StudyUI = (() => {
       focus = nearest();
       const extras = [
         ...place.doors.map(door => ({ kind: "sign", id: door.id, s: door.s, t: door.t, label: door.label, icon: door.sign, locked: !isOpen(door) })),
+        ...houses.map(house => house.extra),
         ...place.items.filter(item => !current.world?.collected?.[item.id]).map(item => ({ kind: "item", id: item.id, s: item.s, t: item.t, icon: item.icon })),
         ...townsfolk.map(({ person, npc }) => ({ kind: "npc", id: person.id, name: person.name, look: person.look, variant: person.variant,
           s: npc.position.s, t: npc.position.t, facing: npc.facing, motion: npc.motion, emote: npc.emote }))
       ];
-      const drawn = StudioArt.draw(canvas, items, null, { ...visit, extras, focus: focus?.id, sprites: art });
+      const drawn = StudioArt.draw(canvas, items, ground, { ...visit, extras, focus: focus?.id, sprites: art });
       canvas.hidden = !drawn;
       scene.querySelector("#studio-fallback").hidden = drawn;
       if (!focus) setLabel("Look around", false);
@@ -1037,19 +1095,22 @@ const StudyUI = (() => {
     app.querySelectorAll("[data-walk]").forEach(button => {
       button.onclick = () => {
         const [dx, dy] = button.dataset.walk.split(",").map(Number);
-        life.goTo(StudioArt.step(frame(), visit.position, dx * 1.4, dy * 1.4));
+        const k = district ? 1.4 / place.zoom : 1.4;
+        const [x, y] = StudioArt.toScreen(frame(), visit.position);
+        life.goTo(clamp(StudioArt.toFloor(frame(), x + dx * k, y + dy * k)));
       };
     });
     canvas.onclick = event => {
       const bounds = canvas.getBoundingClientRect();
-      const x = (event.clientX - bounds.left) / bounds.width * StudioArt.UNITS.w;
-      const y = (event.clientY - bounds.top) / bounds.height * StudioArt.UNITS.h;
+      const [x, y] = StudioArt.unproject(canvas, (event.clientX - bounds.left) / bounds.width * StudioArt.UNITS.w,
+        (event.clientY - bounds.top) / bounds.height * StudioArt.UNITS.h);
       // Tapping a sign, person or sparkle walks up to it; tapping the ground walks there.
+      const reach = district ? 9 / place.zoom : 9, near = district ? .02 : .08;
       const hit = targets().map(target => {
         const [tx, ty] = StudioArt.toScreen(frame(), target);
-        return { target, d: Math.hypot(tx - x, (ty - 6) - y) };
-      }).filter(entry => entry.d < 9).sort((a, b) => a.d - b.d)[0];
-      if (hit) life.goTo({ s: hit.target.s + .08, t: hit.target.t + .08 });
+        return { target, d: Math.hypot(tx - x, (ty - reach * .66) - y) };
+      }).filter(entry => entry.d < reach).sort((a, b) => a.d - b.d)[0];
+      if (hit) life.goTo({ s: hit.target.s + near, t: hit.target.t + near });
       else {
         const spot = StudioArt.toFloor(frame(), x, y);
         if (StudioArt.onFloor(spot)) life.goTo(spot);

@@ -16,6 +16,7 @@ window.STUDY_WORLD = {
         { id: "quest-board", label: "Quest Board", to: "campaign", s: .34, t: .1, sign: "quest" },
         { id: "shop", label: "Shop", to: "#shop", s: .74, t: .1, sign: "shop" },
         { id: "museum", label: "Museum", to: "#museum", s: .3, t: .9, sign: "stats" },
+        { id: "to-harbor", label: "Seabright Harbor", to: "place:harbor", s: .62, t: .9, sign: "town" },
         { id: "courthouse", label: "Courthouse Steps", to: "place:courthouse", s: .9, t: .5, sign: "quest",
           unlock: { chapter: 1 }, locked: "Clear Chapter 2 on the Quest Board to open the Courthouse." }
       ],
@@ -31,6 +32,33 @@ window.STUDY_WORLD = {
       items: [
         { id: "constitution-card", name: "Constitution card", icon: "notebook", s: .68, t: .7,
           fact: "The U.S. Constitution was signed on September 17, 1787, in Philadelphia. Its first three words are “We the People.”" }
+      ]
+    },
+    // A district scene: the ground is a drawn diorama (art/town/harbor/ground.png) with its own floor corners,
+    // walkable areas ([s0, s1, t0, t1] rectangles) and house lots. Lots go to Harbor home styles (content/town.js)
+    // when the player lives here, and to generated neighbors otherwise.
+    harbor: {
+      name: "Seabright Harbor",
+      blurb: "A sunny beach town with a boardwalk and a fishing pier. Some of your neighbors live here.",
+      palette: { floor: "#e3c98f", floorDark: "#c9ad73", wall: "#f3e6c4", trim: "#7a5a3a", roof: "#5f7f99" },
+      scene: "harbor",
+      backdrop: "#a9d8de",
+      floor: {back:  [0.5087,  0.0285],  right:  [0.9954,  0.4523],  left:  [0.0134,  0.3765]},
+      unit: .045,
+      zoom: 3,
+      walk: [[.02, .78, .02, .96], [.78, .93, .33, .5]],
+      start: { s: .5, t: .46 },
+      lots: [
+        { id: "lot-a", s: .13, t: .17 }, { id: "lot-b", s: .13, t: .43 }, { id: "lot-c", s: .15, t: .77 },
+        { id: "lot-d", s: .53, t: .11 }, { id: "lot-e", s: .5, t: .79 }
+      ],
+      doors: [
+        { id: "harbor-to-square", label: "Town Square", to: "place:town-square", s: .42, t: .36, sign: "town" }
+      ],
+      people: [],
+      items: [
+        { id: "harbor-bottle", name: "Message in a bottle", icon: "notebook", s: .9, t: .42,
+          fact: "Towns and cities have their own governments, often led by a mayor and a council, that run things like parks, beaches, libraries and fire departments." }
       ]
     },
     courthouse: {

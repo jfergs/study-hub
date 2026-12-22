@@ -17,7 +17,9 @@ const StudioArt = (() => {
   // Bigger rooms (higher tiers) show more floor, so people and furniture look smaller in them.
   const tierScale = { 1: .3, 2: .26, 3: .22, 4: .19 };
   const hits = new WeakMap();
-  function layout(roomId, image, tier = 1, shell = false) {
+  // A district scene (place.scene) has its own floor corners and walkable areas, and people are sized
+  // to its houses: place.unit is one house unit as a fraction of the floor.
+  function layout(roomId, image, tier = 1, shell = false, place = null) {
     const w = ready(image) ? image.naturalWidth : 300;
     const h = ready(image) ? image.naturalHeight : 260;
     if (flatRooms.has(roomId)) {
@@ -28,11 +30,14 @@ const StudioArt = (() => {
     const scale = Math.min((UNITS.w - 4) / w, (UNITS.h - 2) / h);
     const box = { x: (UNITS.w - w * scale) / 2, y: (UNITS.h - h * scale) / 2, w: w * scale, h: h * scale };
     const at = ([fx, fy]) => [box.x + fx * box.w, box.y + fy * box.h];
-    const floor = shell ? shellFloor : diorama;
+    const floor = place?.floor || (shell ? shellFloor : diorama);
     const back = at(floor.back);
     const right = at(floor.right);
     const left = at(floor.left);
-    return { flat: false, shell, box, o: back, a: [right[0] - back[0], right[1] - back[1]], b: [left[0] - back[0], left[1] - back[1]],
+    const a = [right[0] - back[0], right[1] - back[1]];
+    if (place?.floor) return { flat: false, shell: false, scene: true, box, o: back, a, b: [left[0] - back[0], left[1] - back[1]],
+      figure: 1.75 * a[0] * place.unit, walk: place.walk, zoom: place.zoom || 1 };
+    return { flat: false, shell, box, o: back, a, b: [left[0] - back[0], left[1] - back[1]],
       figure: box.h * (tierScale[tier] || tierScale[1]) };
   }
   const toScreen = (frame, { s, t }) => [frame.o[0] + s * frame.a[0] + t * frame.b[0], frame.o[1] + s * frame.a[1] + t * frame.b[1]];
@@ -45,6 +50,17 @@ const StudioArt = (() => {
     return { s: (dx * by - dy * bx) / det, t: (ax * dy - ay * dx) / det };
   }
   const clamp = ({ s, t }) => ({ s: Math.max(limits.min, Math.min(limits.max, s)), t: Math.max(limits.min, Math.min(limits.max, t)) });
+  // Keep a point inside a scene's walkable areas: a list of [s0, s1, t0, t1] rectangles.
+  function clampTo(walk, p) {
+    let best = null;
+    for (const [s0, s1, t0, t1] of walk) {
+      const q = { s: Math.max(s0, Math.min(s1, p.s)), t: Math.max(t0, Math.min(t1, p.t)) };
+      const d = Math.hypot(q.s - p.s, q.t - p.t);
+      if (!best || d < best.d) best = { q, d };
+    }
+    return best ? best.q : p;
+  }
+  const clampFor = frame => frame?.walk ? p => clampTo(frame.walk, p) : clamp;
   const onFloor = ({ s, t }) => s >= 0 && s <= 1 && t >= 0 && t <= 1;
   // Size of a standing figure at floor position p: nearer the front looks a little larger.
   const figureHeight = (frame, p) => frame.figure * (.9 + .2 * (frame.flat ? p.t : (p.s + p.t) / 2));
@@ -248,10 +264,12 @@ const StudioArt = (() => {
     const sprites = visit.sprites || new Map();
     const lookImage = sprites.get("look/" + items.look.id + "-" + (items.variant || "1"));
     if (!ready(lookImage)) return false;
-    const frame = layout(items.room.id, background, visit.tier, !!items.room.shell || !!items.room.place);
-    const position = clamp(visit.position || { s: .55, t: .55 });
+    const place = items.room.place?.scene ? items.room.place : null;
+    const frame = layout(items.room.id, background, visit.tier, !!items.room.shell || !!items.room.place, place);
+    const position = clampFor(frame)(visit.position || { s: .55, t: .55 });
     const [px, py] = toScreen(frame, position);
 
+    let camera = null;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(canvas.width / UNITS.w, 0, 0, canvas.height / UNITS.h, 0, 0);
@@ -262,9 +280,23 @@ const StudioArt = (() => {
       ctx.translate(UNITS.w / 2, UNITS.h / 2);
       ctx.scale(zoom, zoom);
       ctx.translate(-cx, -cy);
+    } else if (frame.scene && frame.zoom > 1) {
+      // District scenes are bigger than the screen: the camera follows the player and stays over the ground.
+      const zoom = frame.zoom, b = frame.box;
+      const halfW = UNITS.w / zoom / 2, halfH = UNITS.h / zoom / 2;
+      const cx = Math.max(b.x + halfW, Math.min(b.x + b.w - halfW, px));
+      const cy = Math.max(b.y + halfH, Math.min(b.y + b.h - halfH, py - figureHeight(frame, position) * .5));
+      ctx.translate(UNITS.w / 2, UNITS.h / 2);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-cx, -cy);
+      camera = { zoom, cx, cy };
     }
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
+    if (frame.scene && place.backdrop) {
+      ctx.fillStyle = place.backdrop;
+      ctx.fillRect(frame.box.x - 2, frame.box.y - 2, frame.box.w + 4, frame.box.h + 4);
+    }
     if (ready(background)) ctx.drawImage(background, frame.box.x, frame.box.y, frame.box.w, frame.box.h);
     else if (items.room.place) plaza(ctx, frame, items.room.place.palette || {});
 
@@ -467,7 +499,7 @@ const StudioArt = (() => {
           ctx.restore();
         }
       } });
-    } else scenery.push({ y: py, paint: () => {
+    } else scenery.push({ y: py, at: position, paint: () => {
       shadow(px, py, height * .45 * (1 - motion.bob));
       if (!ready(figure)) return;
       ctx.save();
@@ -489,16 +521,42 @@ const StudioArt = (() => {
         sprite(petImage, petX, petY - (pet?.hop || 0) * petH, petH, petFlip);
       } });
     }
+    // Someone stands in front of a building when they are past its footprint toward the viewer on either floor axis.
+    const inFront = (p, rect) => !rect || p.s >= rect[1] || p.t >= rect[3];
+    // A house in front of the player turns see-through, so nobody gets lost behind a building.
+    const seeThrough = (x, y, w, h, rect, paint) => {
+      const hidden = !inFront(position, rect) && px > x + w * .22 && px < x + w * .78 && py - height * .5 > y + h * .05 && py - height * .5 < y + h;
+      ctx.save();
+      if (hidden) ctx.globalAlpha = .45;
+      paint();
+      ctx.restore();
+    };
     for (const extra of visit.extras || []) {
       const spot = { s: extra.s, t: extra.t };
       const [ex, ey] = toScreen(frame, spot);
       const eh = figureHeight(frame, spot);
-      if (extra.kind === "sign") scenery.push({ y: ey, paint: () => signpost(ctx, ex, ey, eh, extra, sprites.get("sign/" + extra.icon), visit.focus === extra.id) });
-      if (extra.kind === "item") scenery.push({ y: ey, paint: () => collectible(ctx, ex, ey, eh, sprites.get("icon/" + extra.icon), visit.focus === extra.id) });
+      if (extra.kind === "house" && ready(extra.image)) {
+        // A whole house: its back ground corner sits on (s, t); it is sorted by its front corner.
+        const k = extra.unit * frame.a[0] / extra.unitPx;
+        const [, frontY] = toScreen(frame, { s: extra.s + extra.W * extra.unit, t: extra.t + extra.D * extra.unit });
+        const iw = extra.image.naturalWidth * k, ih = extra.image.naturalHeight * k;
+        const x0 = ex - extra.origin[0] * k, y0 = ey - extra.origin[1] * k;
+        scenery.push({ y: frontY, rect: extra.rect, paint: () => seeThrough(x0, y0, iw, ih, extra.rect, () => ctx.drawImage(extra.image, x0, y0, iw, ih)) });
+      }
+      if (extra.kind === "home" && ready(extra.image)) {
+        // A drawn home exterior standing on its lot (s, t is the lot's center, size its half-width on the floor).
+        const [lx] = toScreen(frame, { s: extra.s - extra.size, t: extra.t + extra.size });
+        const [rx] = toScreen(frame, { s: extra.s + extra.size, t: extra.t - extra.size });
+        const [fx, fy] = toScreen(frame, { s: extra.s + extra.size, t: extra.t + extra.size });
+        const iw = (rx - lx) * extra.scale, ih = iw * extra.image.naturalHeight / extra.image.naturalWidth;
+        scenery.push({ y: fy, rect: extra.rect, paint: () => seeThrough(fx - iw / 2, fy - ih * .97, iw, ih, extra.rect, () => ctx.drawImage(extra.image, fx - iw / 2, fy - ih * .97, iw, ih)) });
+      }
+      if (extra.kind === "sign") scenery.push({ y: ey, at: spot, paint: () => signpost(ctx, ex, ey, eh, extra, sprites.get("sign/" + extra.icon), visit.focus === extra.id) });
+      if (extra.kind === "item") scenery.push({ y: ey, at: spot, paint: () => collectible(ctx, ex, ey, eh, sprites.get("icon/" + extra.icon), visit.focus === extra.id) });
       if (extra.kind === "npc") {
         const image = sprites.get("look/" + extra.look + "-" + extra.variant);
         const m = extra.motion || { bob: 0, tilt: 0, squash: 1, lift: 0 };
-        scenery.push({ y: ey, paint: () => {
+        scenery.push({ y: ey, at: spot, paint: () => {
           shadow(ex, ey, eh * .45);
           if (ready(image)) {
             const w = eh * image.naturalWidth / image.naturalHeight;
@@ -514,16 +572,25 @@ const StudioArt = (() => {
         if (extra.emote) scenery.push({ y: 1e9, paint: () => bubble(ctx, ex, ey - eh * 1.02, eh, extra.emote, sprites) });
       }
     }
-    scenery.sort((a, b) => a.y - b.y).forEach(entry => entry.paint());
+    // Buildings are ordered against people by footprint, everything else by screen height.
+    scenery.sort((a, b) => a.rect && b.at ? (inFront(b.at, a.rect) ? -1 : 1) : b.rect && a.at ? (inFront(a.at, b.rect) ? 1 : -1) : a.y - b.y)
+      .forEach(entry => entry.paint());
     if (visit.emote) bubble(ctx, px, py - height * (1.02 + motion.lift * -.5) - motion.bob * height, height, visit.emote, sprites);
     // Remember where furniture was drawn so taps can pick it up (front-most first, rugs last).
-    hits.set(canvas, { boxes: boxes.sort((a, b) => Number(a.floor || 0) - Number(b.floor || 0) || (b.y + b.h) - (a.y + a.h)), closeup: !!visit.closeup });
+    hits.set(canvas, { boxes: boxes.sort((a, b) => Number(a.floor || 0) - Number(b.floor || 0) || (b.y + b.h) - (a.y + a.h)), closeup: !!visit.closeup, camera });
     return true;
   }
   function hitTest(canvas, x, y) {
     const record = hits.get(canvas);
     if (!record || record.closeup) return null;
     return record.boxes.find(box => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)?.id || null;
+  }
+
+  // Canvas units of a tap back to scene units, undoing the follow camera.
+  function unproject(canvas, x, y) {
+    const camera = hits.get(canvas)?.camera;
+    if (!camera) return [x, y];
+    return [(x - UNITS.w / 2) / camera.zoom + camera.cx, (y - UNITS.h / 2) / camera.zoom + camera.cy];
   }
 
   // Head-and-shoulders crop of a look for portraits.
@@ -540,5 +607,5 @@ const StudioArt = (() => {
     return true;
   }
 
-  return { draw, portrait, layout, hitTest, toScreen, toFloor, step, clamp, onFloor, figureHeight, UNITS };
+  return { draw, portrait, layout, hitTest, unproject, toScreen, toFloor, step, clamp, clampTo, clampFor, onFloor, figureHeight, UNITS };
 })();
