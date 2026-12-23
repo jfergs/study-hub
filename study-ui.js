@@ -943,7 +943,8 @@ const StudyUI = (() => {
     const frame = () => StudioArt.layout(items.room.id, ground, 3, true, district ? place : null);
     const clamp = district ? p => StudioArt.clampTo(place.walk, p) : StudioArt.clamp;
     const houses = [];   // drawn houses: { extra, rect: [s0, s1, t0, t1] }
-    const blocked = p => houses.some(({ rect: [s0, s1, t0, t1] }) => p.s > s0 && p.s < s1 && p.t > t0 && p.t < t1);
+    const obstacles = place.obstacles || [];
+    const blocked = p => [...houses.map(house => house.rect), ...obstacles].some(([s0, s1, t0, t1]) => p.s > s0 && p.s < s1 && p.t > t0 && p.t < t1);
     const walker = { pieces: () => [], frame, clamp, toScreen: StudioArt.toScreen, pace: district ? .35 : 1, blocked: district ? blocked : null };
     const visit = { position: { ...(place.start || { s: .55, t: .82 }) }, facing: "right", tier: 3 };
     const life = RoomLife.create({ visit, ...walker, autonomous: false });
@@ -965,7 +966,14 @@ const StudyUI = (() => {
       const livesHere = district.styles.includes(theme);
       const looks = [...Progression.layeredLooks];
       const seed = TownHouses.deviceSeed();
-      place.lots.forEach((lot, index) => {
+      // Civic buildings stand on their pads like homes do.
+      for (const building of place.buildings || []) {
+        const reach = building.size * building.scale * .9;
+        const rect = [building.s - reach, building.s + reach, building.t - reach, building.t + reach];
+        houses.push({ rect, extra: { kind: "home", id: "building-" + building.id, s: building.s, t: building.t, size: building.size,
+          scale: building.scale, flip: !!building.flip, rect, image: image(`art/town/${place.scene}/${building.id}.png`) } });
+      }
+      (place.lots || []).forEach((lot, index) => {
         if (livesHere && index === place.lots.length - 1) {
           // Your home: its drawn exterior at your room's size, or one built from the kit until that art exists.
           const tier = Progression.roomTier(current, roomId);

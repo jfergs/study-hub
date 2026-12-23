@@ -3,6 +3,8 @@
    (x runs toward the right wall, y toward the left wall, z up). Doors and windows are drawn flat and are slanted
    onto the walls in code; windows are [face (l = front-left wall, r = front-right wall), center along the wall, bottom height]. */
 window.STUDY_TOWN = {
+  // Town Square has civic buildings (place.buildings in content/world.js) and no neighbor lots.
+  square: { name: "Town Square", styles: [], exteriors: [], looks: [] },
   harbor: {
     name: "Seabright Harbor",
     kit: "art/town/harbor/",

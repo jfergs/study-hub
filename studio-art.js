@@ -546,9 +546,10 @@ const StudioArt = (() => {
     // The fade eases in and out, and starts a little before the player is fully behind the building.
     const now = performance.now(), dt = Math.min(.1, (now - (fades.last || now)) / 1000);
     fades.last = now;
-    const seeThrough = (id, image, x, y, w, h, rect, paint) => {
+    const seeThrough = (id, image, x, y, w, h, rect, paint, flip = false) => {
       // Behind the footprint, and the building's own pixels cover the player's feet, middle or head.
-      const behind = !inFront(position, rect) && [.15, .5, .85].some(f => solidAt(image, (px - x) / w, (py - height * f - y) / h));
+      const fx = flip ? 1 - (px - x) / w : (px - x) / w;
+      const behind = !inFront(position, rect) && [.15, .5, .85].some(f => solidAt(image, fx, (py - height * f - y) / h));
       const alpha = fades.get(id) ?? 1;
       const next = alpha + ((behind ? .35 : 1) - alpha) * Math.min(1, dt * 5);
       fades.set(id, next);
@@ -575,7 +576,14 @@ const StudioArt = (() => {
         const [rx] = toScreen(frame, { s: extra.s + extra.size, t: extra.t - extra.size });
         const [fx, fy] = toScreen(frame, { s: extra.s + extra.size, t: extra.t + extra.size });
         const iw = (rx - lx) * extra.scale, ih = iw * extra.image.naturalHeight / extra.image.naturalWidth;
-        scenery.push({ y: fy, rect: extra.rect, paint: () => seeThrough(extra.id, extra.image, fx - iw / 2, fy - ih * .97, iw, ih, extra.rect, () => ctx.drawImage(extra.image, fx - iw / 2, fy - ih * .97, iw, ih)) });
+        // A mirrored building (extra.flip) puts its door on the front-right wall.
+        const paintHome = () => {
+          if (!extra.flip) return ctx.drawImage(extra.image, fx - iw / 2, fy - ih * .97, iw, ih);
+          ctx.save(); ctx.translate(fx, 0); ctx.scale(-1, 1);
+          ctx.drawImage(extra.image, -iw / 2, fy - ih * .97, iw, ih);
+          ctx.restore();
+        };
+        scenery.push({ y: fy, rect: extra.rect, paint: () => seeThrough(extra.id, extra.image, fx - iw / 2, fy - ih * .97, iw, ih, extra.rect, paintHome, extra.flip) });
       }
       if (extra.kind === "sign") scenery.push({ y: ey, at: spot, paint: () => signpost(ctx, ex, ey, eh, extra, sprites.get("sign/" + extra.icon), visit.focus === extra.id) });
       if (extra.kind === "item") scenery.push({ y: ey, at: spot, paint: () => collectible(ctx, ex, ey, eh, sprites.get("icon/" + extra.icon), visit.focus === extra.id) });

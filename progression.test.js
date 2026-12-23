@@ -359,10 +359,12 @@ for (const [placeId, place] of Object.entries(world.places)) {
   assert(district, placeId + " has no district kit");
   assert(fs.existsSync(`art/town/${place.scene}/ground.png`), "missing ground for " + placeId);
   for (const corner of ["back", "right", "left"]) assert(place.floor[corner].every(v => v >= 0 && v <= 1), "bad floor corner " + corner);
-  assert(place.lots.length >= district.styles.length, placeId + " needs a lot for every home style");
-  for (const lot of place.lots) assert(/^lot-[a-z0-9-]+$/.test(lot.id) && lot.s > 0 && lot.s < 1 && lot.t > 0 && lot.t < 1, "bad lot " + lot.id);
+  assert((place.lots || []).length >= district.styles.length, placeId + " needs a lot for every home style");
+  for (const building of place.buildings || []) assert(fs.existsSync(`art/town/${place.scene}/${building.id}.png`), "missing building " + building.id);
+  for (const lot of place.lots || []) assert(/^lot-[a-z0-9-]+$/.test(lot.id) && lot.s > 0 && lot.s < 1 && lot.t > 0 && lot.t < 1, "bad lot " + lot.id);
   for (const style of district.styles) assert(P.item("room-" + style)?.slot === "room", "unknown home style " + style);
   for (const style of district.exteriors) for (let size = 1; size <= 4; size++) assert(fs.existsSync(`art/town/homes/${style}-${size}.png`), `missing ${style} exterior ${size}`);
+  if (!district.shells) continue;
   district.shells.forEach((shell, i) => assert(fs.existsSync(`${district.kit}shell-${i + 1}.png`), "missing shell " + (i + 1)));
   for (const n of [...district.doors, ...district.windows, district.awning, district.flowers, district.lantern, district.ring]) assert(fs.existsSync(`${district.kit}part-${n}.png`), "missing part " + n);
   for (const n of district.toppers) assert(fs.existsSync(`${district.kit}topper-${n}.png`), "missing topper " + n);
